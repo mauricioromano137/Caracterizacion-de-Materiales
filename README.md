@@ -1,0 +1,18 @@
+# Caracterización de materiales
+
+Programas con ventana para analizar mediciones de caracterización de materiales. Todos tienen la
+misma estructura: el cálculo separado de la ventana, un README con el uso, un METODOS.md con cómo se
+calcula cada cosa y una pantalla «¿Cómo se hizo?» que muestra cada paso con los datos usados.
+
+| Herramienta | Qué hace |
+|---|---|
+| [Indexador-de-Difractogramas](Indexador-de-Difractogramas/README.md) | Rayos X (DRX): fondo, picos, fases (.cif propios o de COD), planos (hkl) y celda medida. |
+| [Medidor-de-Redes-HRTEM](Medidor-de-Redes-HRTEM/README.md) | HRTEM: FFT de una zona de la imagen, distancias interplanares, ángulos, indexado con una fase y parámetro de red. |
+| [Generador-de-Figuras-TEM-EDS](Generador-de-Figuras-TEM-EDS/README.md) | Figura con una imagen TEM, su espectro EDS, un inset opcional y la cuantificación. |
+| [Fases_database](Fases_database) | Fichas `.cif` que usan el indexador y el medidor. |
+
+## Cómo abrir un programa
+
+Doble clic en el `Abrir_*.bat` de su carpeta. Hace falta [uv](https://docs.astral.sh/uv/). La primera vez
+arma el entorno de Python (unos minutos); después abre directo. El entorno y la caché de Python se
+guardan en `%LOCALAPPDATA%`, fuera de esta carpeta.

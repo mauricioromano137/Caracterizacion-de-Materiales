@@ -1,0 +1,13 @@
+[project]
+name = "indexador-de-difractogramas"
+version = "0.1.0"
+description = "Búsqueda de picos, indexado y sugerencia de fases en difractogramas de rayos X"
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.9",
+    "numpy>=2.0",
+    "scipy>=1.14",
+]
+
+[tool.uv]
+package = false
