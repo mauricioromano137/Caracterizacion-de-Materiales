@@ -290,6 +290,9 @@ Dónde guardar un análisis (una carpeta por análisis, sin pisar nunca la anter
 | `pedir_archivo(padre, origen, nombre, ext, titulo)` | Pregunta dónde guardar un archivo suelto; sugiere un nombre libre. |
 | `escribir_analisis(ruta, programa, datos, archivos)` | Guarda el análisis. Escribe aparte y reemplaza al final: si falla, no arruina el anterior. |
 | `leer_analisis(ruta, programa)` | (datos, archivos incluidos) de un análisis guardado. |
+| `carpeta_fases()` | La carpeta de fichas .cif anotada en carpetas.ini, o None si no hay o ya no existe. |
+| `anotar_carpeta_fases(carpeta)` | Guarda en carpetas.ini la carpeta de fichas de esta computadora. |
+| `pedir_carpeta_fases(padre)` | La carpeta de fichas; si no está anotada, la pregunta y la anota. None si se cancela. |
 | `leer_desde(contenido, nombre, lector)` | Aplica `lector(ruta)` a un archivo incluido en el análisis. |
 
 ### `ventana_indexado.py`

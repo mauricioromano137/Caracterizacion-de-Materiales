@@ -26,7 +26,7 @@ import guardado
 import xrd_core as dx
 import metodologia as mt
 from pantalla_como import PantallaComo
-from ventana_fases import CARPETA_FASES, VentanaCOD, VentanaLocal
+from ventana_fases import VentanaCOD, VentanaLocal
 
 EXTENSION = ".anaxrd"  # archivo de análisis
 FACTOR_ZOOM = 1.25  # por cada paso de la rueda
@@ -778,8 +778,7 @@ class App:
             return
         rutas = filedialog.askopenfilenames(
             title="Elegir fases (.cif)",
-            initialdir=str(CARPETA_FASES if CARPETA_FASES.is_dir()
-                           else self.hoja.medicion.ruta.parent),
+            initialdir=str(guardado.carpeta_fases() or self.hoja.medicion.ruta.parent),
             filetypes=[("CIF", "*.cif"), ("Todos", "*.*")])
         for r in rutas:
             try:

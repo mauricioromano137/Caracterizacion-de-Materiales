@@ -134,7 +134,9 @@ Lectura de imágenes de microscopía, barra de escala y huella del archivo.
 ### `lineas.py`
 
 Energía (keV) de las líneas de rayos X de cada elemento: Kα1, Kβ1, Lα1, Lβ1 y Mα.
-Solo datos, sin funciones.
+
+| Función | Qué hace |
+|---|---|
 
 ### `metodologia.py`
 
@@ -180,6 +182,9 @@ Dónde guardar un análisis (una carpeta por análisis, sin pisar nunca la anter
 | `pedir_archivo(padre, origen, nombre, ext, titulo)` | Pregunta dónde guardar un archivo suelto; sugiere un nombre libre. |
 | `escribir_analisis(ruta, programa, datos, archivos)` | Guarda el análisis. Escribe aparte y reemplaza al final: si falla, no arruina el anterior. |
 | `leer_analisis(ruta, programa)` | (datos, archivos incluidos) de un análisis guardado. |
+| `carpeta_fases()` | La carpeta de fichas .cif anotada en carpetas.ini, o None si no hay o ya no existe. |
+| `anotar_carpeta_fases(carpeta)` | Guarda en carpetas.ini la carpeta de fichas de esta computadora. |
+| `pedir_carpeta_fases(padre)` | La carpeta de fichas; si no está anotada, la pregunta y la anota. None si se cancela. |
 | `leer_desde(contenido, nombre, lector)` | Aplica `lector(ruta)` a un archivo incluido en el análisis. |
 
 ### `eds_gui.py`

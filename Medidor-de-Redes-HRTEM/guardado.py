@@ -3,11 +3,14 @@ escritura del archivo de análisis, que se puede volver a abrir.
 
 El diálogo se abre en la carpeta del archivo analizado y sugiere el nombre de la carpeta
 nueva. Si ya existe una con ese nombre, se usa _1, _2, _3…
+También sabe dónde está la base de fases (.cif) de esta computadora: se anota en carpetas.ini, al
+lado de las carpetas de los programas. Ese archivo no se sube a GitHub.
 (Este archivo es igual en Medidor-de-Redes-HRTEM, Indexador-de-Difractogramas y Generador-de-Figuras-TEM-EDS.)
 """
 
 from __future__ import annotations
 
+import configparser
 import json
 import tempfile
 import zipfile
@@ -103,6 +106,44 @@ def leer_analisis(ruta: str | Path, programa: str) -> tuple[dict, dict[str, byte
     if datos["version"] > VERSION:
         raise ValueError("Este análisis se guardó con una versión más nueva del programa.")
     return datos, archivos
+
+
+# ------------------------------------------------------ base de fases
+
+CONFIGURACION = Path(__file__).resolve().parent.parent / "carpetas.ini"
+
+
+def carpeta_fases() -> Path | None:
+    """La carpeta de fichas .cif anotada en carpetas.ini, o None si no hay o ya no existe."""
+    ini = configparser.ConfigParser()
+    ini.read(CONFIGURACION, encoding="utf-8")
+    texto = ini.get("carpetas", "fases", fallback="").strip()
+    return Path(texto) if texto and Path(texto).is_dir() else None
+
+
+def anotar_carpeta_fases(carpeta: str | Path) -> Path:
+    """Guarda en carpetas.ini la carpeta de fichas de esta computadora."""
+    ini = configparser.ConfigParser()
+    ini.read(CONFIGURACION, encoding="utf-8")
+    if not ini.has_section("carpetas"):
+        ini.add_section("carpetas")
+    ini.set("carpetas", "fases", str(Path(carpeta)))
+    with open(CONFIGURACION, "w", encoding="utf-8") as f:
+        f.write("; Carpetas de esta computadora. No se sube a GitHub.\n")
+        ini.write(f)
+    return Path(carpeta)
+
+
+def pedir_carpeta_fases(padre) -> Path | None:
+    """La carpeta de fichas; si no está anotada, la pregunta y la anota. None si se cancela."""
+    actual = carpeta_fases()
+    if actual is not None:
+        return actual
+    messagebox.showinfo("Base de fases", "Elegí la carpeta con tus fichas .cif (tu base de fases). "
+                        "Se anota en carpetas.ini y no se vuelve a preguntar en esta computadora.",
+                        parent=padre)
+    c = filedialog.askdirectory(parent=padre, title="Carpeta con tus fichas .cif")
+    return anotar_carpeta_fases(c) if c else None
 
 
 def leer_desde(contenido: bytes, nombre: str, lector):

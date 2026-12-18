@@ -14,11 +14,10 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
 import cod
+import guardado
 import metodologia as mt
 import xrd_core as dx
 from pantalla_como import PantallaComo
-
-CARPETA_FASES = Path(__file__).resolve().parent.parent / "Fases_database"
 
 titulo = dx.titulo_fase  # nombre y fórmula
 
@@ -167,7 +166,7 @@ class VentanaLocal(VentanaSugerencias):
     TITULO = "Sugerir de mi base"
 
     def __init__(self, app):
-        self.carpeta = CARPETA_FASES
+        self.carpeta = guardado.pedir_carpeta_fases(app.raiz)
         super().__init__(app)
         self.calcular()
 
@@ -183,14 +182,18 @@ class VentanaLocal(VentanaSugerencias):
                    ).pack(side=tk.RIGHT, padx=2)
 
     def elegir_carpeta(self):
-        c = filedialog.askdirectory(parent=self, initialdir=str(self.carpeta))
+        c = filedialog.askdirectory(parent=self, initialdir=str(self.carpeta or Path.home()))
         if c:
-            self.carpeta = Path(c)
+            self.carpeta = guardado.anotar_carpeta_fases(c)
             self.calcular()
 
     def calcular(self):
         tol, elementos = self.app._tolerancia(), self._elementos()
         if tol is None or elementos is None:
+            return
+        if self.carpeta is None:
+            self.mostrar(dx.Sugerencias((), ()))
+            self.var_texto.set("No hay carpeta de fases elegida: usá «Carpeta de fases…».")
             return
         bib, errores = dx.cargar_biblioteca(self.carpeta, self.hoja.medicion)
         if not bib:
@@ -342,24 +345,26 @@ class VentanaCOD(VentanaSugerencias):
         self.after(150, self._recibir)
 
     def guardar(self):
-        """Copia las fichas elegidas a Fases_database."""
+        """Copia las fichas elegidas a la base de fases de esta computadora."""
         elegidas = self._elegidas()
         if not elegidas:
             messagebox.showinfo("Guardar en mi base", "Elegí una o más fases de la lista.",
                                 parent=self)
             return
+        carpeta = guardado.pedir_carpeta_fases(self)
+        if carpeta is None:
+            return
         nuevas = []
         try:
-            CARPETA_FASES.mkdir(exist_ok=True)
             for f in elegidas:
                 codigo = f.fase.ruta.name.split("-")[0]
-                if not any(codigo in r.name for r in CARPETA_FASES.rglob("*.cif")):
-                    shutil.copyfile(f.fase.ruta, CARPETA_FASES / f.fase.ruta.name)
+                if not any(codigo in r.name for r in carpeta.rglob("*.cif")):
+                    shutil.copyfile(f.fase.ruta, carpeta / f.fase.ruta.name)
                     nuevas.append(f.fase.ruta.name)
         except OSError as e:
             messagebox.showerror("Error al guardar", str(e), parent=self)
             return
-        self.var_texto.set(f"Guardado en {CARPETA_FASES}: {', '.join(nuevas)}." if nuevas
+        self.var_texto.set(f"Guardado en {carpeta}: {', '.join(nuevas)}." if nuevas
                            else "Ya estaba en tu base: no se copió nada.")
 
     def cerrar(self):

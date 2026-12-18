@@ -175,7 +175,7 @@ Botón **«Indexar con fase…»** (segunda fila). Abre una ventana aparte con u
 las líneas medidas (si cambiás las mediciones, volvé a abrirla). Hace falta la escala
 en nm y al menos dos líneas no paralelas.
 
-1. **Elegir .cif…**: la fase. Abre en `Caracterizacion-de-Materiales\Fases_database\` si existe.
+1. **Elegir .cif…**: la fase. Abre en tu base de fases (ver «Base de fases» en el README general), si está elegida.
    Si la fórmula que generan los átomos no coincide con la declarada en la ficha
    (error de origen, como en COD 5910063), aparece un aviso en rojo.
 2. Opciones:

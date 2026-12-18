@@ -51,9 +51,10 @@ ruta en `UV_PROJECT_ENVIRONMENT`: `uv run xrd_gui.py archivo.raw`.
      Nombre y celda se pueden combinar. Si además se ponen elementos, filtran lo que vuelve, según la
      opción elegida. Se comparan las primeras «Fichas a comparar»; si entre las últimas sigue
      habiendo fases buenas o parciales, se comparan más. «Probar en el difractograma» la agrega al
-     análisis; **«Guardar en mi base»** copia la ficha a `Fases_database`. Lo que no se guarda
+     análisis; **«Guardar en mi base»** copia la ficha a tu base de fases. Lo que no se guarda
      no queda en la base.
-   - **Sugerir de mi base…**: compara con todos los `.cif` de `Caracterizacion-de-Materiales\Fases_database\`.
+   - **Sugerir de mi base…**: compara con todos los `.cif` de tu base de fases (ver «Base de fases»
+     en el README general). «Carpeta de fases…» la cambia.
      Doble clic en una fase para agregarla.
    - *Diferencia máx. con la ficha (% en d)*: cuánto puede apartarse la d medida de la de la
      ficha. Con 1 %, una línea de 2,50 Å acepta picos entre 2,475 y 2,525 Å.

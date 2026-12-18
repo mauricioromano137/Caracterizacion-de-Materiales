@@ -18,8 +18,6 @@ import guardado
 import metodologia as mt
 from pantalla_como import PantallaComo
 
-CARPETA_FASES = Path(__file__).resolve().parent.parent / "Fases_database"
-
 
 class VentanaIndexado(tk.Toplevel):
     """Ventana para indexar la FFT con una ficha .cif."""
@@ -123,7 +121,7 @@ class VentanaIndexado(tk.Toplevel):
     # ------------------------------------------------------------ acciones
 
     def elegir_cif(self) -> bool:
-        inicio = CARPETA_FASES if CARPETA_FASES.is_dir() else self.ruta_imagen.parent
+        inicio = guardado.carpeta_fases() or self.ruta_imagen.parent
         ruta = filedialog.askopenfilename(parent=self, title="Elegir la fase (.cif)",
                                           initialdir=str(inicio),
                                           filetypes=[("CIF", "*.cif"), ("Todos", "*.*")])
