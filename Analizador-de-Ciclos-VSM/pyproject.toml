@@ -1,0 +1,13 @@
+[project]
+name = "analizador-de-ciclos-vsm"
+version = "0.1.0"
+description = "Ciclos de histéresis M(H) del VSM: parámetros, polvo y pastilla"
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.9",
+    "numpy>=2.0",
+    "scipy>=1.14",
+]
+
+[tool.uv]
+package = false
