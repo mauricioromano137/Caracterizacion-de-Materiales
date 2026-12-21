@@ -169,17 +169,19 @@ def pasos_vsm(nombre: str, med: vc.Medicion, mu: vc.Muestra, c: vc.Curvas, p: di
         f"equipo, hallada comparando con sus resultados (no hay manual del software IDEAS).",
         [vc.parametros, vc.interseccion], lambda fig: vc.dibujar_sfd3(fig, c, p)))
 
-    d = vc.derivada(c, "descendente", aj.ventana_sg, aj.orden_sg)
+    d = vc.derivada(c, "descendente", aj)
     suav = (f"suavizado Savitzky–Golay de {aj.ventana_sg} puntos y grado {aj.orden_sg} (en cada punto, "
-            f"un polinomio ajustado a los puntos vecinos)" if aj.ventana_sg > aj.orden_sg + 1
+            f"un polinomio ajustado a los puntos vecinos; equivale a un promedio ponderado de esos vecinos)" if aj.ventana_sg > aj.orden_sg + 1
             else "sin suavizar")
     pasos.append((
         "Distribución de campos de inversión (dM/dH)",
         f"Cada rama se ordena por H y se deriva con diferencias centradas (np.gradient). En gris, la "
         f"derivada de los datos crudos; en color, {suav}. Se descartan los puntos con |H| > "
-        f"{n(vc.EXTREMOS * 100, 0)} % de Hmáx, donde el campo da la vuelta.\n\nRama descendente: pico en "
-        f"H = {n(d.pico, 0)} Oe, ancho a media altura = {n(d.fwhm, 0)} Oe, ancho/Hci = {n(p['dh_hci'])}. "
-        f"Máximos con prominencia ≥ 20 % del mayor: {', '.join(n(h, 0) for h in d.picos)} Oe. Uno = una "
+        f"{n(aj.extremos_dmdh, 0)} % de Hmáx, donde el campo da la vuelta.\n\nRama descendente: pico en "
+        f"H = {n(d.pico, 0)} Oe. Ancho a media altura desde dM/dH = 0: {n(d.fwhm, 0)} Oe (ancho/Hci = "
+        f"{n(p['dh_hci'])}); desde la base del pico: {n(d.fwhm_base, 0)} Oe (ancho/Hci = "
+        f"{n(p['dh_base_hci'])}). Máximos con prominencia ≥ {n(aj.prominencia_picos, 0)} % del mayor: "
+        f"{', '.join(n(h, 0) for h in d.picos)} Oe. Detalle en la pestaña «dM/dH».\n\nNota: uno = una "
         f"fase (o varias bien acopladas); dos o un hombro = fases que se invierten por separado.",
         [vc.derivada], lambda fig: vc.dibujar_derivada(fig, c, aj)))
 
@@ -314,7 +316,7 @@ def metodo_pestana(clave: str, c: vc.Curvas, p: dict, aj: vc.Ajustes) -> str:
             texto += (
                 f"Criterio: pendientes de las dos ramas iguales. dM/dH de cada rama con el suavizado "
                 f"Savitzky–Golay (ventana {aj.ventana_sg} puntos, grado {aj.orden_sg}; el mismo de la sección dM/dH), "
-                f"sin las puntas del ciclo (|H| > {n(vc.EXTREMOS * 100, 0)} % del máximo), interpoladas en una "
+                f"sin las puntas del ciclo (|H| > {n(aj.extremos_dmdh, 0)} % del máximo), interpoladas en una "
                 f"grilla común. H_[irr]^[±] = el |H| más alto donde (dM/dH)_[desc] − (dM/dH)_[asc] supera, en valor "
                 f"absoluto, {n(aj.tol_irr_pendiente)} % del máximo de |dM/dH| = {n(ir.tolerancia_pendiente)} {u}/Oe. "
                 f"No depende de que ΔM llegue a 0 en el campo máximo.\n")
@@ -339,6 +341,40 @@ def metodo_pestana(clave: str, c: vc.Curvas, p: dict, aj: vc.Ajustes) -> str:
             f"tramo inicial ({rango}). χ_[i] es su pendiente.\n"
             f"M_[0] y H_[0]: el primer punto medido. M_[0]/M_[r] compara ese punto con la remanencia.\n\n"
             f"Funciones: vsm_core.susceptibilidad_inicial.")
+    if clave == "dmdh":
+        suav = (f"Suavizado Savitzky–Golay: en cada punto se ajusta un polinomio de grado {aj.orden_sg} a los "
+                f"{aj.ventana_sg + (aj.ventana_sg + 1) % 2} puntos centrados ahí y se toma su valor; equivale a un "
+                f"promedio ponderado de esos puntos (con grado 0 o 1, el promedio simple)"
+                if aj.ventana_sg > aj.orden_sg + 1 else "Sin suavizar (ventana ≤ grado + 1)")
+        return (
+            f"Cada rama se ordena de menor a mayor H. Se quitan los puntos con |H| > {n(aj.extremos_dmdh, 0)} % "
+            f"de H_[máx] (ahí el campo da la vuelta y dM/dH se dispara) y los que están a menos de un cuarto "
+            f"del paso típico del anterior.\n"
+            f"dM/dH: diferencias centradas (np.gradient). Gris: de M medida. Azul: de M suavizada. {suav}.\n"
+            f"d^[2]M/dH^[2] (casilla en Derivadas y archivo dMdH_*.csv): diferencias centradas de la "
+            f"dM/dH suavizada.\n\n"
+            f"Pico: máximo de la suavizada.\n"
+            f"Ancho desde 0 (rojo): a la altura (pico)/2. Desde el pico se avanza a cada lado hasta el primer "
+            f"punto que queda por debajo y se interpola linealmente.\n"
+            f"Ancho desde la base (verde): a la altura base + (pico − base)/2. Base: desde el pico se recorre "
+            f"la curva a cada lado hasta el borde (o hasta un punto más alto que el pico); en cada lado se toma "
+            f"el mínimo; la base es el mayor de los dos. Interpolación lineal en los bordes. Si dM/dH no baja a "
+            f"0 lejos del pico (parte reversible), los dos anchos difieren.\n"
+            f"Otros picos: máximos locales cuya prominencia (altura sobre su base, misma definición) es ≥ "
+            f"{n(aj.prominencia_picos, 0)} % del pico mayor.\n\n"
+            f"Ajuste del pico (optativo): se ajusta la función elegida a la dM/dH sin suavizar de cada rama "
+            f"(todos los puntos usados), por mínimos cuadrados no lineales (scipy.optimize.curve_fit); el "
+            f"± es el error estándar de la covarianza del ajuste. A: altura sobre el fondo; H_[0]: centro; w: "
+            f"ancho a media altura; c: fondo constante.\n"
+            f"  Gaussiana: A·exp(−4 ln2 (H − H_[0])^[2]/w^[2]) + c\n"
+            f"  Lorentziana: A / (1 + 4 (H − H_[0])^[2]/w^[2]) + c\n"
+            f"  Pseudo-Voigt: η·Lorentziana + (1 − η)·Gaussiana, con la misma A, H_[0] y w (0 ≤ η ≤ 1)\n"
+            f"  Log-normal: A·exp(−(ln x − μ)^[2]/(2σ^[2])) + c, con x = |H| y solo los puntos del lado del "
+            f"pico; H_[0] = e^[μ], w = e^[μ](e^[σ√(2 ln 2)] − e^[−σ√(2 ln 2)]).\n"
+            f"Valores iniciales: el pico, su ancho desde 0 y la base de la suavizada. El ajuste describe la "
+            f"forma con una función elegida: no reemplaza a los valores medidos de arriba.\n\n"
+            f"Funciones: vsm_core.derivada, vsm_core.ajuste_pico, scipy.signal.savgol_filter, "
+            f"scipy.signal.find_peaks, scipy.signal.peak_prominences, scipy.signal.peak_widths.")
     if clave == "bh":
         if c.B is None:
             return "Faltan el diámetro y el espesor de la pastilla (Datos de la muestra elegida)."

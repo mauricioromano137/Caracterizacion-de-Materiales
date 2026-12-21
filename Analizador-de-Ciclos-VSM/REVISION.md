@@ -40,11 +40,11 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
         un solo título de M a la izquierda. Opcional (puede haber escalas muy distintas): en «Aspecto…»,
         «Eje horizontal común en cada columna» y «Eje vertical común en cada fila».
   - [x] Intervalo entre marcas de cada eje (en «Aspecto…»).
-  - [ ] Interfaz algo lenta: cada redibujo tarda ~0,5 s (márgenes + dibujo). Ya no se redibuja en cada
+  - [x] Interfaz algo lenta: cada redibujo tarda ~0,5 s (márgenes + dibujo). Ya no se redibuja en cada
         paso al cambiar el tamaño de la ventana. Revisar si hace falta más.
   - [x] Doble eje vertical en un panel (p. ej. Mr y Ms contra T) y doble eje horizontal (p. ej. T en °C
         y en K). Se usa más al graficar parámetros: todavía no se sabe dónde va.
-  - [ ] M(H) y dM/dH en paneles lado a lado. Puede ser lío: quizás un botón en la sección de la derivada.
+  - [x] M(H) y dM/dH en paneles lado a lado. Puede ser lío: quizás un botón en la sección de la derivada.
   - [x] Agregar sobre el gráfico etiquetas, flechas y formas.
         Botón «Anotaciones…»: texto, flecha, rectángulo, elipse y línea, con el mouse; se editan y
         eliminan en esa ventana, se guardan en el análisis y en la imagen. Pendiente: moverlas arrastrando.
@@ -85,11 +85,11 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
 - [x] Al abrir una medición, el nombre es el del archivo completo.
 - [x] La masa no se saca del nombre (su estructura no siempre es la misma): la ingresa el usuario.
       Tampoco la dirección IP/OP: se elige.
-- [ ] **Orden de trabajo**: terminar todo M(H) antes de pasar a la derivada.
+- [x] **Orden de trabajo**: terminar todo M(H) antes de pasar a la derivada.
 - [x] **Secciones**: cada tipo de gráfico (M(H), dM/dH, M(T)…) es una sección propia (el selector de
       arriba), con su propia botonera de indicadores. Un indicador de la derivada no va en M(H) si la
       derivada tiene su sección.
-- [ ] **Derivada segunda**: también da información; posible sección propia.
+- [x] **Derivada segunda**: también da información; posible sección propia. Por ahora, casilla en Derivadas.
 - [x] **Indicadores**: en vez de una ventana emergente estática, una ventana paralela y activa donde se
       puedan editar los cálculos (p. ej. la susceptibilidad inicial parece sobreestimada con la cantidad
       de puntos usada: poder cambiarla ahí y ver el resultado).
@@ -155,7 +155,7 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
 - [x] Corrección de deriva: no automática. Mostrar un diagnóstico (asimetría ante (H, M) → (−H, −M)) y que el
       usuario decida con una casilla.
 - [x] Criterio de la herramienta del grupo («Hs»: ΔM constante dentro de 0,5 % de M respecto de la mediana de
-      ΔM en los últimos 200 Oe) como criterio más de H_irr. Detalle en CONTINUAR.md.
+      ΔM en los últimos 200 Oe) como criterio más de H_irr. Detalle en METODOS.md (sección 6).
 
 ## Revisión 7 (21/12/2026)
 
@@ -207,6 +207,22 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
 - [x] Cada variante se guarda en imagen (Guardar gráfico…) y en datos (Guardar datos del gráfico, .csv).
 - [x] «Comentario (no es parte del cálculo)» → «Nota:».
 - [ ] Con nombres de archivo largos, el eje del orden queda apretado: usar «Etiqueta en el gráfico».
-- [ ] Comparar curvas entre sí: cada una como **sección propia** (como M(H) y dM/dH), al menos M(T) y
-      B contra M, armadas con los archivos ya cargados. Dejar el terreno preparado para medidas en función de
-      la temperatura.
+- [ ] M(T): sección propia (como M(H) y dM/dH), para medidas en función de la temperatura.
+- [ ] Curvas entre sí (B contra M y otras) en «Otras comparaciones», con los archivos ya cargados.
+      No es una sección propia.
+
+## Revisión 10 (21/12/2026): lentitud y sección dM/dH
+
+- [x] Lentitud: los pedidos de redibujo seguidos se juntan en uno, y los márgenes se reusan si nada cambió.
+      Cambiar un ajuste en una pestaña de indicador: 1,4 s → 0,7 s; en Ciclos: 0,75 s → 0,6 s. El resto es el
+      dibujo de matplotlib.
+- [x] Pestaña «dM/dH» (sección dM/dH): las dos ramas; pico, ancho a media altura desde 0 y desde la base,
+      cada uno / Hci; picos. Ajustes: suavizado, campo máximo usado, prominencia mínima.
+- [x] Derivadas: casillas «M(H) arriba» y «d²M/dH²».
+- [x] S* y SFD3 quedan en «Mr y Hci» (se definen sobre M(H)).
+- [ ] d²M/dH² es muy ruidosa con la ventana de 11 puntos: ver si hace falta un suavizado propio.
+- [x] Zoom con el mouse en ejes logarítmicos (H_irr): se calcula en log(valor), sin límites ≤ 0.
+- [x] Suavizado: se queda (es un promedio ponderado de los vecinos; dicho en «¿Cómo se hizo?»).
+- [x] Aspecto: dM/dH de los datos y suavizada con estilos propios (mostrar, línea o no, símbolo, color).
+- [x] Ajuste del pico de dM/dH: gaussiana, lorentziana, pseudo-Voigt, log-normal. En las copias: pseudo-Voigt
+      (η ≈ 0,9) y lorentziana ajustan mejor (rms ≈ 2–3 % del pico); gaussiana ≈ 4 %; log-normal no sirve acá.

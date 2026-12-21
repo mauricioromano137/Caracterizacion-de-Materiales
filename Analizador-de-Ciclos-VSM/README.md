@@ -31,7 +31,9 @@ Doble clic en `Abrir_VSM.bat`. La primera vez uv instala las librerías en
    dH1/2/3 y SStar).
 5. **Sección**: **M(H)** o **dM/dH**. Cada sección tiene sus pestañas:
    - **Ciclos** (o **Derivadas**): todas las muestras, en los paneles elegidos. En la pastilla, la casilla
-     **Graficar contra el campo aplicado (sin corregir)**. En dM/dH, la ventana y el grado del suavizado.
+     **Graficar contra el campo aplicado (sin corregir)**. En dM/dH, la ventana y el grado del suavizado, y
+     las casillas **M(H) arriba** (cada M(H) pegado sobre su dM/dH, mismo eje H) y **d²M/dH²** (derivada
+     segunda, en línea de puntos, con su eje a la derecha).
      **Corregir la deriva en el tiempo** (apagada): resta una deriva lineal en el tiempo para que el final
      del ciclo coincida con el principio; vale para todo el análisis. El diagnóstico (apertura del ciclo en
      cada punta) está en «Campo de irreversibilidad».
@@ -41,6 +43,14 @@ Doble clic en `Abrir_VSM.bat`. La primera vez uv instala las librerías en
      **Susceptibilidad inicial** y, en la pastilla, **B(H) y (BH)máx**. Cada una tiene su gráfico, los
      ajustes de su cálculo (se aplican al cambiarlos y valen para todas las muestras de la pestaña), los
      resultados y el método.
+   - Pestaña de indicadores de dM/dH: **dM/dH**, con las dos ramas: pico, ancho a media altura medido
+     desde 0 y desde la base del pico (los dos, y cada uno dividido por Hci), cantidad de picos y dónde están.
+     Ajustes: suavizado, campo máximo usado y prominencia mínima de un pico. **Ajuste del pico** optativo
+     (gaussiana, lorentziana, pseudo-Voigt o log-normal) a la dM/dH de los datos, con sus parámetros ± error
+     y el residuo.
+   - En Derivadas y en la pestaña dM/dH, **Aspecto…** tiene dos grupos más: **dM/dH de los datos** y
+     **dM/dH suavizada**, cada uno con Mostrar, color, tipo de línea («sin línea»: solo símbolos), grosor,
+     símbolo y tamaño.
    - Todas las pestañas tienen la misma barra, arriba del gráfico, y cada botón actúa solo sobre esa
      pestaña (el aspecto de una no cambia el de otra; todas empiezan con los mismos valores):
      - **Aspecto…**: letras, marcas, marco, intervalo entre marcas, títulos de los ejes, leyenda,
@@ -73,7 +83,7 @@ Doble clic en `Abrir_VSM.bat`. La primera vez uv instala las librerías en
     el nombre del archivo medido:
     - `parametros.csv`: los parámetros de Ciclos y los resultados de cada pestaña de indicador.
     - `ciclo.csv`: cada punto con su tramo, H aplicado, H usado, M corregida y B (pastilla).
-    - `dMdH_descendente.csv`, `dMdH_ascendente.csv`: dM/dH cruda y suavizada.
+    - `dMdH_descendente.csv`, `dMdH_ascendente.csv`: dM/dH cruda y suavizada, y d²M/dH².
     - `irreversibilidad_deltaM.csv`, `irreversibilidad_pendientes.csv`: ΔM(H) y la diferencia de pendientes.
     - `alto_campo_modelo_A.csv`, `alto_campo_modelo_B.csv`: puntos ajustados, modelo y residuo.
     - `metodologia.txt`: el «¿Cómo se hizo?» de la muestra y de cada pestaña.
@@ -91,7 +101,7 @@ Doble clic en `Abrir_VSM.bat`. La primera vez uv instala las librerías en
 | Mr, Hci (M = 0), Mr/M(Hmáx), corrimientos del ciclo | ✓ | ✓ |
 | Campo de irreversibilidad | ✓ | ✓ |
 | S\*, dH3/SFD3, pendiente en Hci | ✓ | ✓ |
-| dM/dH: pico, ancho a media altura, ancho/Hci, cantidad de picos | ✓ | ✓ |
+| dM/dH: pico, ancho a media altura (desde 0 y desde la base), ancho/Hci, cantidad de picos | ✓ | ✓ |
 | Área del ciclo (total y por cuadrante) | ✓ | ✓ |
 | Susceptibilidad inicial, con M₀, H₀ y M₀/Mr | ✓ | ✓ |
 | Ley de aproximación a la saturación (dos modelos) | ✓ | ✓ |

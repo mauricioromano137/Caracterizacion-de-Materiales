@@ -26,7 +26,7 @@ import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.ticker import AutoLocator, Locator, MaxNLocator, MultipleLocator
 from scipy.optimize import curve_fit
-from scipy.signal import find_peaks, savgol_filter
+from scipy.signal import find_peaks, peak_prominences, peak_widths, savgol_filter
 
 CUATRO_PI = 4 * math.pi
 
@@ -168,6 +168,9 @@ class Ajustes(NamedTuple):
     corregir_deriva: bool = False  # restar una deriva lineal en el tiempo (cambia M: apagado por defecto)
     ventana_sg: int = 11  # puntos del suavizado Savitzky–Golay de la derivada (0 = sin suavizar)
     orden_sg: int = 2  # grado del polinomio del suavizado
+    extremos_dmdh: float = 95.0  # % de Hmáx: más allá no se deriva (el campo da la vuelta)
+    prominencia_picos: float = 20.0  # % del pico mayor: prominencia mínima para contar un pico de dM/dH
+    ajuste_pico: str = "ninguno"  # función ajustada al pico de dM/dH: una clave de FUNCIONES_PICO
     puntos_chi: int = 10  # puntos del tramo inicial para la susceptibilidad inicial
     las_hmin: float = 5000.0  # Oe: desde dónde se ajusta la ley de aproximación a la saturación
     corregir_pendiente: bool = False  # restar la recta de alto campo (cambia M: apagado por defecto)
@@ -433,7 +436,7 @@ def irreversibilidad(c: Curvas, aj: Ajustes, m_max: float) -> Irreversibilidad:
     referencia = tuple(float(np.median(dM[s * Hg >= tope - aj.ventana_irr_alto])) if (s * Hg >= tope - aj.ventana_irr_alto).sum()
                        else math.nan for s in (1, -1))
     tol_alto = aj.tol_irr_alto / 100 * abs(m_max)
-    dd, da = derivada(c, "descendente", aj.ventana_sg, aj.orden_sg), derivada(c, "ascendente", aj.ventana_sg, aj.orden_sg)
+    dd, da = derivada(c, "descendente", aj), derivada(c, "ascendente", aj)
     t_der = min(dd.H.max(), da.H.max(), -dd.H.min(), -da.H.min())
     Hp = np.linspace(-t_der, t_der, 4001)
     dP = np.interp(Hp, dd.H, dd.suave) - np.interp(Hp, da.H, da.suave)
@@ -497,14 +500,20 @@ class Derivada(NamedTuple):
     H: np.ndarray
     cruda: np.ndarray  # sin suavizar
     suave: np.ndarray  # con Savitzky–Golay (igual a cruda si ventana = 0)
+    segunda: np.ndarray  # d²M/dH²: derivada (diferencias centradas) de la suavizada
     pico: float  # H del máximo de la suavizada
     altura: float
-    fwhm: float  # ancho a media altura (Oe)
-    picos: tuple[float, ...]  # H de los máximos con prominencia ≥ 20 % del mayor
+    fwhm: float  # ancho a media altura, medido desde dM/dH = 0 (Oe)
+    bordes: tuple[float, float]  # H de los dos bordes de ese ancho
+    base: float  # base del pico (ver `derivada`)
+    fwhm_base: float  # ancho a la mitad entre la base y el pico (Oe)
+    bordes_base: tuple[float, float]
+    picos: tuple[float, ...]  # H de los máximos con prominencia ≥ la mínima de los ajustes
 
 
-def _ancho_medio(x: np.ndarray, y: np.ndarray, i: int) -> float:
-    """Ancho a media altura alrededor del máximo y[i], interpolando linealmente los bordes."""
+def _ancho_medio(x: np.ndarray, y: np.ndarray, i: int) -> tuple[float, float]:
+    """Bordes del ancho a media altura alrededor del máximo y[i] (medido desde y = 0): desde el máximo
+    se avanza a cada lado hasta el primer punto con y ≤ y[i]/2 y se interpola linealmente."""
     mitad = y[i] / 2
     izq = i
     while izq > 0 and y[izq] > mitad:
@@ -514,25 +523,38 @@ def _ancho_medio(x: np.ndarray, y: np.ndarray, i: int) -> float:
         der += 1
     xi = np.interp(mitad, [y[izq], y[izq + 1]], [x[izq], x[izq + 1]]) if y[izq] <= mitad else x[izq]
     xd = np.interp(mitad, [y[der], y[der - 1]], [x[der], x[der - 1]]) if y[der] <= mitad else x[der]
-    return float(abs(xd - xi))
+    return float(xi), float(xd)
 
 
-EXTREMOS = 0.95  # fracción de Hmáx: más allá, la rama está dando la vuelta y no se busca el pico
+def _ancho_desde_base(x: np.ndarray, y: np.ndarray, i: int) -> tuple[float, tuple[float, float]]:
+    """Base del pico y[i] y bordes del ancho a la mitad entre la base y el pico.
+
+    Base (prominencia, `scipy.signal.peak_prominences`): desde el pico se recorre la curva hacia cada
+    lado hasta un punto más alto que el pico o hasta el borde; en cada lado se toma el mínimo de lo
+    recorrido; la base es el mayor de los dos. El ancho se mide a la altura base + (pico − base)/2
+    (`scipy.signal.peak_widths`, interpolando linealmente)."""
+    prom, izq, der = peak_prominences(y, [i])
+    _, _, xi, xd = peak_widths(y, [i], rel_height=0.5, prominence_data=(prom, izq, der))
+    k = np.arange(len(x))
+    return float(y[i] - prom[0]), (float(np.interp(xi[0], k, x)), float(np.interp(xd[0], k, x)))
 
 
-def derivada(c: Curvas, cual: str, ventana: int, orden: int) -> Derivada:
+def derivada(c: Curvas, cual: str, aj: Ajustes) -> Derivada:
     """dM/dH de la rama: diferencias centradas (np.gradient) sobre M cruda y sobre M suavizada.
 
-    Suavizado Savitzky–Golay: en cada punto ajusta un polinomio de grado `orden` a los `ventana`
-    puntos centrados ahí y toma su valor. Ventana 0 = sin suavizar. La rama se ordena de menor a
-    mayor H. En los extremos el campo da la vuelta y casi no cambia entre puntos: ahí dM/dH se
-    dispara sin significado. Por eso se quitan los puntos con |H| > EXTREMOS · Hmáx y los que están a
-    menos de un cuarto del paso típico del anterior. El pico se busca en la suavizada.
+    Suavizado Savitzky–Golay: en cada punto ajusta un polinomio de grado `aj.orden_sg` a los
+    `aj.ventana_sg` puntos centrados ahí y toma su valor. Ventana 0 = sin suavizar. La rama se ordena
+    de menor a mayor H. En los extremos el campo da la vuelta y casi no cambia entre puntos: ahí dM/dH
+    se dispara sin significado. Por eso se quitan los puntos con |H| > `aj.extremos_dmdh` % de Hmáx y
+    los que están a menos de un cuarto del paso típico del anterior. El pico y sus anchos (desde 0 y
+    desde la base) se buscan en la suavizada; también los demás picos, con prominencia (altura sobre
+    su base) ≥ `aj.prominencia_picos` % del mayor. d²M/dH²: diferencias centradas de la suavizada.
     """
+    ventana, orden = aj.ventana_sg, aj.orden_sg
     H, M = _rama(c, cual)
     o = np.argsort(H)
     H, M = H[o], M[o]
-    usar = np.abs(H) <= EXTREMOS * np.abs(H).max()
+    usar = np.abs(H) <= aj.extremos_dmdh / 100 * np.abs(H).max()
     H, M = H[usar], M[usar]
     paso = np.median(np.diff(H))
     separados = np.r_[True, np.diff(H) > 0.25 * paso]
@@ -544,9 +566,93 @@ def derivada(c: Curvas, cual: str, ventana: int, orden: int) -> Derivada:
     else:
         suave = cruda
     i = int(np.argmax(suave))
-    todos, _ = find_peaks(suave, prominence=0.2 * suave[i])
-    return Derivada(H, cruda, suave, float(H[i]), float(suave[i]), _ancho_medio(H, suave, i),
+    todos, _ = find_peaks(suave, prominence=aj.prominencia_picos / 100 * suave[i])
+    bordes = _ancho_medio(H, suave, i)
+    base, bordes_base = _ancho_desde_base(H, suave, i)
+    return Derivada(H, cruda, suave, np.gradient(suave, H), float(H[i]), float(suave[i]),
+                    bordes[1] - bordes[0], bordes, base, bordes_base[1] - bordes_base[0], bordes_base,
                     tuple(float(H[k]) for k in todos))
+
+
+# ------------------------------------------------- ajuste del pico de dM/dH
+# Todas con: A = altura del pico sobre el fondo, x0 = centro (H del máximo), w = ancho a media altura (Oe),
+# c = fondo constante. Se ajustan a la dM/dH cruda (sin suavizar) de cada rama.
+
+def _gauss(x, a, x0, w, c):
+    """Gaussiana: A·exp(−4 ln2 (x − x0)²/w²) + c."""
+    return a * np.exp(-4 * np.log(2) * (x - x0) ** 2 / w ** 2) + c
+
+
+def _lorentz(x, a, x0, w, c):
+    """Lorentziana: A / (1 + 4 (x − x0)²/w²) + c."""
+    return a / (1 + 4 * (x - x0) ** 2 / w ** 2) + c
+
+
+def _pseudo_voigt(x, a, x0, w, eta, c):
+    """Pseudo-Voigt: η·Lorentziana + (1 − η)·Gaussiana, con la misma A, x0 y w (0 ≤ η ≤ 1)."""
+    return eta * _lorentz(x, a, x0, w, 0) + (1 - eta) * _gauss(x, a, x0, w, 0) + c
+
+
+def _log_normal(x, a, mu, sigma, c):
+    """Log-normal (en |H|, del lado del pico): A·exp(−(ln x − μ)²/(2σ²)) + c, con x > 0."""
+    return a * np.exp(-(np.log(x) - mu) ** 2 / (2 * sigma ** 2)) + c
+
+
+FUNCIONES_PICO = {"ninguno": "Ninguno", "gauss": "Gaussiana", "lorentz": "Lorentziana",
+                  "pvoigt": "Pseudo-Voigt", "lognormal": "Log-normal"}
+
+
+class AjustePico(NamedTuple):
+    """Ajuste de una función al pico de dM/dH de una rama."""
+    funcion: str
+    valores: dict  # centro (Oe), ancho (Oe, a media altura), altura, fondo y, según la función, eta o sigma
+    errores: dict  # error estándar de cada uno (de la covarianza del ajuste); nan si no se puede
+    H: np.ndarray  # puntos usados
+    modelo: np.ndarray  # la función ajustada en esos puntos
+    rms: float  # raíz del promedio de (dM/dH medida − modelo)²
+
+
+def ajuste_pico(d: Derivada, funcion: str) -> AjustePico:
+    """Ajusta `funcion` (clave de FUNCIONES_PICO) a la dM/dH cruda de la rama, por mínimos cuadrados no
+    lineales (`curve_fit`). Valores iniciales: el pico, su ancho desde 0 y la base de la suavizada.
+
+    Log-normal: solo está definida de un lado de H = 0; se ajusta en x = |H| con los puntos del lado del
+    pico (rama descendente: H < 0). Su centro es el máximo, x = e^μ, y su ancho a media altura
+    e^μ (e^(σ√(2 ln 2)) − e^(−σ√(2 ln 2)))."""
+    H, y = d.H, d.cruda
+    ok = np.isfinite(y)
+    H, y = H[ok], y[ok]
+    a0, x0, w0, c0 = d.altura - d.base, d.pico, max(d.fwhm, 1.0), d.base
+    if funcion == "lognormal":
+        signo = 1.0 if d.pico > 0 else -1.0
+        lado = signo * H > 0
+        H, y = H[lado], y[lado]
+        x = signo * H
+        r = math.sqrt(2 * math.log(2))
+        p0 = [a0, math.log(abs(x0)), max(math.asinh(w0 / (2 * abs(x0))) / r, 0.05), c0]
+        par, cov = curve_fit(_log_normal, x, y, p0=p0, bounds=([0, -np.inf, 1e-3, -np.inf], np.inf),
+                             maxfev=20000)
+        err = np.sqrt(np.diag(cov)) if np.all(np.isfinite(cov)) else np.full(len(par), math.nan)
+        a, mu, sg, c = par
+        centro = signo * math.exp(mu)
+        ancho = math.exp(mu) * (math.exp(sg * r) - math.exp(-sg * r))
+        valores = {"centro": centro, "ancho": ancho, "altura": a, "fondo": c, "mu": mu, "sigma": sg}
+        errores = {"centro": math.exp(mu) * err[1], "ancho": math.nan, "altura": err[0], "fondo": err[3],
+                   "mu": err[1], "sigma": err[2]}
+        modelo = _log_normal(x, *par)
+    else:
+        f = {"gauss": _gauss, "lorentz": _lorentz, "pvoigt": _pseudo_voigt}[funcion]
+        p0 = [a0, x0, w0, c0] if funcion != "pvoigt" else [a0, x0, w0, 0.5, c0]
+        inf = [0, -np.inf, 1.0, -np.inf] if funcion != "pvoigt" else [0, -np.inf, 1.0, 0, -np.inf]
+        sup = [np.inf] * 4 if funcion != "pvoigt" else [np.inf, np.inf, np.inf, 1, np.inf]
+        par, cov = curve_fit(f, H, y, p0=p0, bounds=(inf, sup), maxfev=20000)
+        err = np.sqrt(np.diag(cov)) if np.all(np.isfinite(cov)) else np.full(len(par), math.nan)
+        nombres = ["altura", "centro", "ancho", "fondo"] if funcion != "pvoigt" else \
+            ["altura", "centro", "ancho", "eta", "fondo"]
+        valores = dict(zip(nombres, map(float, par)))
+        errores = dict(zip(nombres, map(float, err)))
+        modelo = f(H, *par)
+    return AjustePico(funcion, valores, errores, H, modelo, float(np.sqrt(np.mean((y - modelo) ** 2))))
 
 
 def _ley_a(H, ms, b, chi):
@@ -661,9 +767,9 @@ def parametros(c: Curvas, mu: Muestra, aj: Ajustes) -> dict[str, float]:
     ini = susceptibilidad_inicial(c, aj.puntos_chi)
     p["chi_i"], p["m0"], p["h0"] = ini[:3] if ini else (math.nan,) * 3
     p["m0_mr"] = p["m0"] / p["mr"] if ini else math.nan
-    d = derivada(c, "descendente", aj.ventana_sg, aj.orden_sg)
-    p["pico_dmdh"], p["fwhm_dmdh"] = d.pico, d.fwhm
-    p["dh_hci"] = d.fwhm / p["hci"]
+    d = derivada(c, "descendente", aj)
+    p["pico_dmdh"], p["fwhm_dmdh"], p["fwhm_base_dmdh"] = d.pico, d.fwhm, d.fwhm_base
+    p["dh_hci"], p["dh_base_hci"] = d.fwhm / p["hci"], d.fwhm_base / p["hci"]
     p["n_picos"] = float(len(d.picos))
     p["N"] = c.N if c.N is not None else math.nan
     p["densidad"] = c.densidad if c.densidad is not None else math.nan
@@ -685,9 +791,11 @@ PARAMETROS = (
     ("dh3", "Campo para invertir de +Mr/2 a −Mr/2, dH3", "Oe"),
     ("sfd3", "1 − dH3/Hci, SFD3", ""),
     ("pico_dmdh", "Pico de dM/dH (rama descendente)", "Oe"),
-    ("fwhm_dmdh", "Ancho a media altura del pico de dM/dH", "Oe"),
-    ("dh_hci", "Ancho del pico / Hci", ""),
-    ("n_picos", "Picos en dM/dH (prominencia ≥ 20 % del mayor)", ""),
+    ("fwhm_dmdh", "Ancho a media altura del pico de dM/dH, desde 0", "Oe"),
+    ("dh_hci", "Ancho del pico desde 0 / Hci", ""),
+    ("fwhm_base_dmdh", "Ancho a media altura del pico de dM/dH, desde la base", "Oe"),
+    ("dh_base_hci", "Ancho del pico desde la base / Hci", ""),
+    ("n_picos", "Picos en dM/dH (prominencia ≥ la mínima)", ""),
     ("area", "Área del ciclo (pérdida por histéresis)", "M·Oe"),
     ("chi_i", "Susceptibilidad inicial, χᵢ", "M/Oe"),
     ("m0", "M en el primer punto, M₀", "M"),
@@ -707,7 +815,8 @@ SIMBOLOS_PARAMETRO = {
     "mr": r"$M_r$", "hci": r"$H_{ci}$",
     "mr_mmax": r"$M_r/M(H_\mathrm{máx})$", "h_irr": r"$H_\mathrm{irr}$", "pendiente_hc": r"$(dM/dH)_{H_{ci}}$",
     "s_estrella": r"$S^*$", "dh3": r"$\Delta H_3$", "sfd3": "SFD3", "pico_dmdh": r"$H$ del pico de $dM/dH$",
-    "fwhm_dmdh": r"FWHM de $dM/dH$", "dh_hci": r"FWHM$/H_{ci}$", "n_picos": r"Picos de $dM/dH$",
+    "fwhm_dmdh": r"FWHM de $dM/dH$ (desde 0)", "dh_hci": r"FWHM$/H_{ci}$ (desde 0)",
+    "fwhm_base_dmdh": r"FWHM de $dM/dH$ (desde la base)", "dh_base_hci": r"FWHM$/H_{ci}$ (desde la base)", "n_picos": r"Picos de $dM/dH$",
     "area": "Área del ciclo", "chi_i": r"$\chi_i$", "m0": r"$M_0$", "h0": r"$H_0$", "m0_mr": r"$M_0/M_r$",
     "hc_corrimiento": "Corrimiento en $H$", "mr_corrimiento": "Corrimiento en $M$", "N": r"$N$",
     "densidad": r"$\rho$", "hc_b": r"$H_c$", "bhmax": r"$(BH)_\mathrm{máx}$",
@@ -862,6 +971,20 @@ class Estilo(NamedTuple):
     asc_ancho: float = 1.2
     asc_simbolo: str = "ninguno"
     asc_tam: float = 3.0
+    # dM/dH (Derivadas y pestaña dM/dH): la de los datos y la suavizada, cada una con su estilo.
+    # Color vacío = color de la muestra (en la pestaña dM/dH, el de «Colores»).
+    dat_ver: bool = True
+    dat_color: str = ""
+    dat_linea: str = "continua"
+    dat_ancho: float = 0.8
+    dat_simbolo: str = "ninguno"
+    dat_tam: float = 2.0
+    sua_ver: bool = True
+    sua_color: str = ""
+    sua_linea: str = "discontinua"
+    sua_ancho: float = 1.4
+    sua_simbolo: str = "ninguno"
+    sua_tam: float = 2.0
 
 
 SIMBOLOS = {"ninguno": "", "círculo": "o", "cuadrado": "s", "triángulo": "^", "rombo": "D"}
@@ -908,6 +1031,18 @@ def formato(e: Estilo, color: str, rama: str | None = None) -> dict:
     marca = SIMBOLOS.get(simbolo, "")
     return dict(color=color, ls=ls or "-", lw=ancho if ls else 0, marker=marca or None, ms=tam,
                 mfc="white" if e.hueco and marca else color, mec=color)
+
+
+CURVAS_DERIVADA = {"dM/dH cruda": "dat", "dM/dH suavizada": "sua"}  # gid → prefijo en Estilo
+
+
+def formato_grupo(e: Estilo, p: str, color: str) -> dict:
+    """Argumentos de `plot` para la dM/dH de los datos (p = "dat") o la suavizada (p = "sua")."""
+    color = getattr(e, f"{p}_color") or color
+    ls = TIPOS_LINEA.get(getattr(e, f"{p}_linea"), "-")
+    marca = SIMBOLOS.get(getattr(e, f"{p}_simbolo"), "")
+    return dict(color=color, ls=ls or "-", lw=getattr(e, f"{p}_ancho") if ls else 0, marker=marca or None,
+                ms=getattr(e, f"{p}_tam"), mfc="white" if e.hueco and marca else color, mec=color)
 
 
 def _trazo(ax, x, y, color, e: Estilo, rama: str | None = None, **kw):
@@ -1009,9 +1144,33 @@ def dibujar_anotacion(ax, a: Anotacion) -> None:
         ax.add_artist(Line2D([a.x0, a.x1], [a.y0, a.y1], color=a.color, lw=a.ancho))
 
 
+def margenes_ajustados(fig: Figure, rect: tuple) -> None:
+    """Márgenes justos para los títulos y los números de los ejes (`tight_layout`, lo más lento de un
+    redibujo). Si la figura es la misma de antes y nada de lo que ocupa lugar cambió (tamaño, títulos,
+    números de las marcas, letra), se reusan los márgenes de la vez anterior."""
+    clave = (tuple(np.round(fig.get_size_inches(), 4)), rect)
+    for ax in fig.axes:
+        for eje in (ax.xaxis, ax.yaxis):
+            clave += (eje.label.get_text(), eje.label.get_fontsize(), eje.label.get_visible(),
+                      tuple(t.get_text() for t in eje.get_ticklabels()),
+                      tuple(round(t.get_fontsize(), 2) for t in eje.get_ticklabels()[:1]))
+        clave += (ax.get_title(), ax.get_title(loc="left"), ax.get_legend() is not None)
+    anterior = getattr(fig, "_margenes", None)
+    if anterior is not None and anterior[0] == clave:
+        fig.subplots_adjust(**anterior[1])
+        return
+    fig.tight_layout(rect=rect)
+    sp = fig.subplotpars
+    fig._margenes = (clave, {k: getattr(sp, k) for k in ("left", "right", "bottom", "top", "wspace", "hspace")})
+
+
 def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
-                    anotaciones: list[Anotacion] = (), tabla: TablaImagen | None = None) -> list:
+                    anotaciones: list[Anotacion] = (), tabla: TablaImagen | None = None,
+                    extras: tuple = ()) -> list:
     """Dibuja las series en sus paneles (grilla de filas × columnas del estilo). Devuelve los ejes.
+
+    `extras`, solo en la vista "derivada": "mh" pone arriba de cada panel su M(H), pegado y con el mismo
+    eje H; "d2" agrega d²M/dH² (línea de puntos) en un eje vertical a la derecha.
 
     Con `e.comun_x`, los paneles de cada columna comparten el eje horizontal y van pegados: solo el de
     abajo lleva números y título de ese eje. Con `e.comun_y`, lo mismo por filas con el eje vertical
@@ -1022,6 +1181,9 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
     paneles = sorted({s.panel for s in series}) or [1]
     filas, cols = grilla(len(paneles), e)
     ejes, en = [], {}
+    con_mh = vista == "derivada" and "mh" in extras
+    con_d2 = vista == "derivada" and "d2" in extras
+    rejilla = fig.add_gridspec(filas, cols) if con_mh else None
     for k, pnum in enumerate(paneles):
         fila, col = divmod(k, cols)
         compartir = {}
@@ -1029,19 +1191,40 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
             compartir["sharex"] = en[(0, col)]
         if e.comun_y and col > 0:
             compartir["sharey"] = en[(fila, 0)]
-        ax = fig.add_subplot(filas, cols, k + 1, **compartir)
+        ax_m = None
+        if con_mh:  # M(H) arriba y dM/dH abajo, pegados
+            sub = rejilla[fila, col].subgridspec(2, 1, hspace=0)
+            ax = fig.add_subplot(sub[1], **compartir)
+            ax_m = fig.add_subplot(sub[0], sharex=ax)
+            _ejes_bonitos(ax_m, e)
+            ax_m.tick_params(labelbottom=False)
+        else:
+            ax = fig.add_subplot(filas, cols, k + 1, **compartir)
         en[(fila, col)] = ax
         _ejes_bonitos(ax, e)
+        ax2 = None
+        if con_d2:
+            ax2 = ax.twinx()
+            ax2._gemelo = True
+            ax2.tick_params(direction="in", labelsize=e.fuente * 0.85, length=e.largo_tick, width=e.ancho_borde)
+            ax.tick_params(right=False)
         unidades = set()
+        segundas = []  # (H, d²M/dH², color): se dibujan al final, con una escala común (10^k)
         for s in (s for s in series if s.panel == pnum):
             c = s.curvas
             unidades.add(c.unidad)
             if vista == "derivada":
-                for cual, estilo_linea in (("descendente", "-"), ("ascendente", "--")):
-                    d = derivada(c, cual, s.aj.ventana_sg, s.aj.orden_sg)
-                    ax.plot(d.H, d.cruda, ".", ms=1.5, color=s.color, alpha=0.25)
-                    _trazo(ax, d.H, d.suave, s.color, e, ls=estilo_linea,
-                           label=s.nombre if cual == "descendente" else None)
+                nombre = s.nombre
+                for cual in ("descendente", "ascendente"):
+                    d = derivada(c, cual, s.aj)
+                    for p_, y in (("dat", d.cruda), ("sua", d.suave)):
+                        if getattr(e, f"{p_}_ver"):
+                            ax.plot(d.H, y, label=nombre, **formato_grupo(e, p_, s.color))
+                            nombre = None  # el nombre de la muestra, una sola vez en la leyenda
+                    if ax2 is not None:
+                        segundas.append((d.H, d.segunda, s.color))
+                if ax_m is not None:
+                    _ramas(ax_m, c.H, c.M, c.tramos, s.color, e, None)
             elif vista == "bh" and c.B is not None:
                 _ramas(ax, c.H, c.B, c.tramos, s.color, e, s.nombre)
                 pe = producto_energia(c)
@@ -1067,22 +1250,35 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
             ax.yaxis.set_major_locator(_SinExtremo(ax.yaxis.get_major_locator(), "superior"))
         if e.comun_y and col > 0 and not isinstance(ax.xaxis.get_major_locator(), _SinExtremo):
             ax.xaxis.set_major_locator(_SinExtremo(ax.xaxis.get_major_locator(), "inferior"))
+        if ax_m is not None:
+            ax_m.set_ylabel(f"M ({u})", fontsize=e.fuente)
+        if ax2 is not None:
+            # el factor 10^k va en el título del eje (el ×10^k de matplotlib se encima con M(H) de arriba)
+            mayor = max((np.nanmax(np.abs(y)) for _, y, _ in segundas), default=0.0)
+            k = int(np.floor(np.log10(mayor))) if mayor > 0 and np.isfinite(mayor) else 0
+            for x, y, color in segundas:
+                ax2.plot(x, y / 10.0 ** k, ls=":", color=color, lw=e.ancho_linea)
+            escala = f"$10^{{{k}}}$ " if k else ""
+            ax2.set_ylabel(r"$\dfrac{d^2M}{dH^2}$" + f" ({escala}{u}/Oe²), puntos", fontsize=e.fuente)
         if e.ver_ejes_cero:
-            ax.axhline(0, color="#999", lw=0.6, zorder=0)
-            ax.axvline(0, color="#999", lw=0.6, zorder=0)
+            for a in (ax, ax_m):
+                if a is not None:
+                    a.axhline(0, color="#999", lw=0.6, zorder=0)
+                    a.axvline(0, color="#999", lw=0.6, zorder=0)
         nombres = [s.nombre for s in series if s.panel == pnum]
+        arriba = ax_m if ax_m is not None else ax  # el nombre va en el panel de arriba
         if e.ver_leyenda and len(nombres) == 1:
             if e.comun_x and filas > 1:  # paneles pegados: el nombre va adentro, arriba a la izquierda
-                ax.text(0.03, 0.95, nombres[0], transform=ax.transAxes, va="top", fontsize=e.fuente * 0.8)
+                arriba.text(0.03, 0.95, nombres[0], transform=arriba.transAxes, va="top", fontsize=e.fuente * 0.8)
             else:
-                ax.set_title(nombres[0], fontsize=e.fuente * 0.8)
+                arriba.set_title(nombres[0], fontsize=e.fuente * 0.8)
         elif e.ver_leyenda and ax.get_legend_handles_labels()[0]:
             ax.legend(frameon=False, fontsize=e.fuente * 0.75)
         ejes.append(ax)
     with warnings.catch_warnings():  # con paneles muy chicos no entra todo: queda como está
         warnings.simplefilter("ignore")
         abajo = alto_tabla(tabla, e) / fig.get_figheight()  # franja reservada para la tabla
-        fig.tight_layout(rect=(0, abajo, 1, 1))
+        margenes_ajustados(fig, (0, abajo, 1, 1))
     if tabla is not None:
         dibujar_tabla(fig, tabla, e, abajo)
     if e.comun_x:
@@ -1101,10 +1297,13 @@ def _rectangulo(h, b, color):
     return Rectangle((h, 0), -h, b, fill=True, alpha=0.15, color=color, lw=0)
 
 
-def tamano_figura(series: list[Serie], e: Estilo, tabla: TablaImagen | None = None) -> tuple[float, float]:
-    """Tamaño en pulgadas de la imagen guardada: los paneles y, si hay, la tabla debajo."""
+def tamano_figura(series: list[Serie], e: Estilo, tabla: TablaImagen | None = None,
+                  doble_alto: bool = False) -> tuple[float, float]:
+    """Tamaño en pulgadas de la imagen guardada: los paneles y, si hay, la tabla debajo. `doble_alto`:
+    cada panel lleva otro encima (M(H) sobre dM/dH)."""
     filas, cols = grilla(len({s.panel for s in series}) or 1, e)
-    return cols * e.ancho_cm / 2.54, filas * e.alto_cm / 2.54 + alto_tabla(tabla, e)
+    alto = e.alto_cm * (2 if doble_alto else 1)
+    return cols * e.ancho_cm / 2.54, filas * alto / 2.54 + alto_tabla(tabla, e)
 
 
 def guardar_figura(ruta, series, vista, e: Estilo, limites=None, anotaciones=(), tabla=None) -> Path:
@@ -1223,6 +1422,17 @@ def dibujar_indicador(fig: Figure, contenido, e: Estilo, colores: dict | None = 
     debajo y las anotaciones de esta vista (panel = número de eje, desde 1). Devuelve los ejes."""
     fig.clear()
     contenido(fig)
+    for ax in fig.axes:  # dM/dH de los datos y suavizada: estilo propio de cada una (ver Estilo)
+        for linea in list(ax.lines):
+            p = CURVAS_DERIVADA.get(linea.get_gid())
+            if p is None:
+                continue
+            if not getattr(e, f"{p}_ver"):
+                linea.remove()
+                continue
+            f = formato_grupo(e, p, linea.get_color())
+            linea.set(linestyle=f["ls"], linewidth=f["lw"], marker=f["marker"] or "None", markersize=f["ms"],
+                      color=f["color"], markerfacecolor=f["mfc"], markeredgecolor=f["mec"], alpha=1)
     ejes = [ax for ax in fig.axes if not getattr(ax, "_gemelo", False)]  # sin los ejes verticales derechos
     for ax in fig.axes:
         if getattr(ax, "_gemelo", False):  # eje vertical derecho de otro panel: marcas solo a la derecha
@@ -1272,7 +1482,7 @@ def dibujar_indicador(fig: Figure, contenido, e: Estilo, colores: dict | None = 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         abajo = alto_tabla(tabla, e) / fig.get_figheight()
-        fig.tight_layout(rect=(0, abajo, 1, 1))
+        margenes_ajustados(fig, (0, abajo, 1, 1))
     _alinear_titulo_comun(fig, ejes)
     if tabla is not None:
         dibujar_tabla(fig, tabla, e, abajo)
@@ -1505,12 +1715,47 @@ def dibujar_derivada(fig: Figure, c: Curvas, aj: Ajustes) -> None:
     """dM/dH de las dos ramas, cruda y suavizada, con el pico y su ancho a media altura."""
     ax = _uno(fig, "$H$ (Oe)", r"$\dfrac{dM}{dH}$" + f" ({c.unidad}/Oe)")
     for cual, color in (("descendente", "#1f77b4"), ("ascendente", "#d62728")):
-        d = derivada(c, cual, aj.ventana_sg, aj.orden_sg)
+        d = derivada(c, cual, aj)
         ax.plot(d.H, d.cruda, ".", ms=2, color=color, alpha=0.3)
         ax.plot(d.H, d.suave, color=color, lw=1.3, label=f"rama {cual}")
         ax.plot(d.pico, d.altura, "v", color=color)
-        ax.plot([d.pico - d.fwhm / 2, d.pico + d.fwhm / 2], [d.altura / 2] * 2, color=color, lw=2)
+        ax.plot(d.bordes, [d.altura / 2] * 2, color=color, lw=2)
     ax.legend(frameon=False, fontsize=9)
+
+
+def dibujar_pico_dmdh(fig: Figure, c: Curvas, aj: Ajustes) -> None:
+    """Pestaña dM/dH: un panel por rama (descendente arriba, ascendente abajo, mismo eje H) con dM/dH
+    cruda y suavizada, el pico, sus dos anchos a media altura (desde 0 y desde la base) y los demás picos."""
+    fig.clear()
+    ejes = fig.subplots(2, 1, sharex=True)
+    for ax, cual in zip(ejes, ("descendente", "ascendente")):
+        d = derivada(c, cual, aj)
+        ax.tick_params(direction="in", top=True, right=True)
+        ax.axhline(0, color="#bbb", lw=0.6, zorder=0, gid="_cero")
+        ax.axvline(0, color="#bbb", lw=0.6, zorder=0, gid="_cero")
+        ax.plot(d.H, d.cruda, ".", ms=2, color="#999999", alpha=0.5, label="datos", gid="dM/dH cruda")
+        ax.plot(d.H, d.suave, color="#1f77b4", lw=1.3, label="suavizada", gid="dM/dH suavizada")
+        otros = [h for h in d.picos if h != d.pico]
+        if otros:
+            ax.plot(otros, np.interp(otros, d.H, d.suave), "^", color="#9467bd", label="otros picos",
+                    gid="Otros picos")
+        ax.plot(d.pico, d.altura, "v", color="#d62728", label="pico", gid="Pico")
+        ax.plot(d.bordes, [d.altura / 2] * 2, color="#d62728", lw=2, label="ancho desde 0",
+                gid="Ancho desde 0")
+        ax.plot(d.bordes_base, [(d.altura + d.base) / 2] * 2, color="#2ca02c", lw=2, ls="--",
+                label="ancho desde la base", gid="Ancho desde la base")
+        ax.plot(d.bordes_base, [d.base] * 2, color="#2ca02c", lw=0.8, ls=":", label="base", gid="Base")
+        if aj.ajuste_pico in FUNCIONES_PICO and aj.ajuste_pico != "ninguno":
+            try:
+                r = ajuste_pico(d, aj.ajuste_pico)
+                ax.plot(r.H, r.modelo, color="black", lw=1.0, ls="-.",
+                        label=f"ajuste: {FUNCIONES_PICO[aj.ajuste_pico].lower()}", gid="Ajuste")
+            except (ValueError, RuntimeError):
+                ax.text(0.02, 0.9, "el ajuste no convergió", transform=ax.transAxes, fontsize=8)
+        ax.set_ylabel(r"$\dfrac{dM}{dH}$" + f" ({c.unidad}/Oe)")
+        ax.set_title(f"rama {cual}", fontsize=10)
+    ejes[-1].set_xlabel("$H$ (Oe)")
+    ejes[0].legend(frameon=False, fontsize=8, loc="upper right")
 
 
 def dibujar_ley(fig: Figure, c: Curvas, aj: Ajustes) -> None:
@@ -1600,9 +1845,9 @@ def tablas_muestra(c: Curvas, p: dict, aj: Ajustes) -> dict[str, tuple[list[str]
         cab, cols = cab + ["B (G)"], cols + [c.B]
     tablas = {"ciclo": (cab, cols)}
     for cual in ("descendente", "ascendente"):
-        d = derivada(c, cual, aj.ventana_sg, aj.orden_sg)
-        tablas[f"dMdH_{cual}"] = (["H (Oe)", f"dM/dH cruda ({u}/Oe)", f"dM/dH suavizada ({u}/Oe)"],
-                                  [d.H, d.cruda, d.suave])
+        d = derivada(c, cual, aj)
+        tablas[f"dMdH_{cual}"] = (["H (Oe)", f"dM/dH cruda ({u}/Oe)", f"dM/dH suavizada ({u}/Oe)",
+                                   f"d2M/dH2 de la suavizada ({u}/Oe2)"], [d.H, d.cruda, d.suave, d.segunda])
     ir = irreversibilidad(c, aj, p["m_max"])
     tablas["irreversibilidad_deltaM"] = (["H (Oe)", f"ΔM = M_desc − M_asc ({u})"], [ir.H, ir.dM])
     tablas["irreversibilidad_pendientes"] = (

@@ -14,7 +14,7 @@ cada función. Con los números de una muestra concreta, lo mismo está en **¿C
 | [Irreversibilidad](#6-campo-de-irreversibilidad) | diferencia entre ramas | `irreversibilidad` | 0,5 % de M(Hmáx) y 200 Oe; 1 % del máximo de \|dM/dH\| |
 | [S\*](#7-s) | pendiente de la recta local | `parametros` | 6 puntos |
 | [dH3 y SFD3](#8-dh3-y-sfd3) | recta local en ±Mr/2 | `parametros` | 6 puntos |
-| [dM/dH](#9-dmdh) | diferencias centradas + Savitzky–Golay | `derivada` | 11 puntos, grado 2 |
+| [dM/dH](#9-dmdh) | diferencias centradas + Savitzky–Golay | `derivada` | 11 puntos, grado 2; 95 % de Hmáx; prominencia 20 % |
 | [Área](#10-área-del-ciclo) | polígono y trapecio | `areas` | — |
 | [χᵢ](#11-susceptibilidad-inicial) | recta por los primeros puntos | `susceptibilidad_inicial` | 10 puntos |
 | [Ley de aproximación](#12-ley-de-aproximación-a-la-saturación) | cuadrados mínimos no lineales | `ley_aproximacion` | H ≥ 5000 Oe |
@@ -126,8 +126,23 @@ se sabe qué son dH1 y dH2: solo se muestran como datos del equipo.
 Cada rama se ordena por H. Se quitan los puntos con |H| > 95 % de Hmáx (el campo da la vuelta y la derivada
 se dispara) y los que están a menos de un cuarto del paso típico del anterior. Derivada con diferencias
 centradas (`np.gradient`) sobre M cruda y sobre M suavizada con **Savitzky–Golay** (en cada punto ajusta un
-polinomio de grado 2 a los 11 puntos centrados ahí). Pico = máximo de la suavizada; ancho a media altura
-interpolando los bordes. Picos = máximos con prominencia ≥ 20 % del mayor (`find_peaks`).
+polinomio de grado 2 a los 11 puntos centrados ahí; equivale a un promedio ponderado de esos puntos). El 95 %, la ventana y el grado se cambian en la pestaña
+dM/dH. Pico = máximo de la suavizada. Dos anchos a media altura, interpolando los bordes:
+- **Desde 0**: a la altura pico/2.
+- **Desde la base**: a la altura base + (pico − base)/2. Base (prominencia, `peak_prominences`): desde el
+  pico se recorre la curva a cada lado hasta el borde (o un punto más alto); en cada lado, el mínimo; la base
+  es el mayor de los dos (`peak_widths`). Si dM/dH no baja a 0 lejos del pico (parte reversible), difieren.
+
+Picos = máximos con prominencia ≥ 20 % del mayor (`find_peaks`; el % se cambia en la pestaña).
+d²M/dH²: diferencias centradas de la dM/dH suavizada (sin otro suavizado: necesita una ventana mayor).
+
+Ajuste del pico (optativo, pestaña dM/dH): a la dM/dH de los datos (sin suavizar), `curve_fit`, con A = altura
+sobre el fondo, H₀ = centro, w = ancho a media altura, c = fondo:
+- Gaussiana: A·exp(−4 ln2 (H − H₀)²/w²) + c.
+- Lorentziana: A / (1 + 4 (H − H₀)²/w²) + c.
+- Pseudo-Voigt: η·Lorentziana + (1 − η)·Gaussiana (misma A, H₀, w; 0 ≤ η ≤ 1).
+- Log-normal: A·exp(−(ln x − μ)²/(2σ²)) + c con x = |H|, solo del lado del pico; H₀ = e^μ. En estos ciclos
+  el pico sigue del otro lado de H = 0, y la log-normal no lo describe.
 
 ## 10. Área del ciclo
 
@@ -190,8 +205,9 @@ Cálculos del ciclo. Funciones puras, sin ventana.
 | `areas(c)` | Área encerrada por el ciclo, ∮ H dM, total y por cuadrante (unidad · Oe; emu·Oe = erg). |
 | `susceptibilidad_inicial(c, n)` | (χ_i, M₀, H₀, índices): pendiente de la recta M = M₀' + χ_i · H por los n primeros puntos. |
 | `Derivada` (datos) | dM/dH de una rama. |
-| `_ancho_medio(x, y, i)` | Ancho a media altura alrededor del máximo y[i], interpolando linealmente los bordes. |
-| `derivada(c, cual, ventana, orden)` | dM/dH de la rama: diferencias centradas (np.gradient) sobre M cruda y sobre M suavizada. |
+| `_ancho_medio(x, y, i)` | Bordes del ancho a media altura alrededor del máximo y[i], medido desde y = 0, interpolando linealmente. |
+| `_ancho_desde_base(x, y, i)` | Base del pico (prominencia) y bordes del ancho a la mitad entre la base y el pico (`peak_prominences`, `peak_widths`). |
+| `derivada(c, cual, aj)` | dM/dH de la rama: diferencias centradas (np.gradient) sobre M cruda y sobre M suavizada; pico, los dos anchos, picos y d²M/dH². |
 | `_ley_a(H, ms, b, chi)` | Modelo A: M = Ms (1 − b/H²) + χ H. |
 | `_ley_b(H, ms, a, b, chi)` | Modelo B: M = Ms (1 − a/H − b/H²) + χ H. |
 | `LeyAproximacion` (datos) | Ajuste de la ley de aproximación a la saturación. |
@@ -204,9 +220,10 @@ Cálculos del ciclo. Funciones puras, sin ventana.
 | `Serie` (datos) | Una muestra para dibujar. |
 | `_ejes_bonitos(ax, e)` | Ticks hacia adentro en los cuatro bordes, grosores y relación de aspecto del estilo. |
 | `_trazo(ax, x, y, color, e, kw)` | Una curva con la línea y el símbolo del estilo. |
-| `dibujar_paneles(fig, series, vista, e)` | Dibuja las series en sus paneles (grilla de `e.columnas` columnas). Devuelve los ejes. |
+| `dibujar_paneles(fig, series, vista, e, …, extras)` | Dibuja las series en sus paneles (grilla de `e.columnas` columnas). Devuelve los ejes. En Derivadas, `extras`: "mh" (M(H) arriba de cada panel) y "d2" (d²M/dH² a la derecha, con el factor 10^k en el título del eje). |
+| `margenes_ajustados(fig, rect)` | Márgenes con `tight_layout`; si nada de lo que ocupa lugar cambió, reusa los de la vez anterior (es lo más lento de un redibujo). |
 | `_rectangulo(h, b, color)` | Rectángulo del (BH)máx: de (0, 0) a (H, B). |
-| `tamano_figura(series, e)` | Tamaño en pulgadas de la imagen guardada. |
+| `tamano_figura(series, e, tabla, doble_alto)` | Tamaño en pulgadas de la imagen guardada (`doble_alto`: M(H) sobre dM/dH). |
 | `guardar_figura(ruta, series, vista, e, limites)` | Guarda el gráfico; `limites` = [(xlim, ylim) por panel] para guardar la zona con zoom. |
 | `dibujar_indicador(fig, contenido, e, colores, anotaciones, vista, tabla)` | Gráfico de una pestaña de indicador: `contenido` dibuja las curvas; después se aplican el aspecto del estilo, los colores elegidos, la tabla y las anotaciones. |
 | `tamano_indicador(e, tabla)` | Tamaño en pulgadas del gráfico de un indicador y su tabla. |
@@ -231,6 +248,10 @@ Cálculos del ciclo. Funciones puras, sin ventana.
 | `_distancia_al_cierre(ax, ir, aj, unidad)` | Panel de abajo: \|ΔM\|, \|ΔM − ΔM_alto\| o \|Δ(dM/dH)\| en escala logarítmica, con el límite del criterio. |
 | `dibujar_chi(fig, c, aj)` | Tramo inicial con la recta de los primeros puntos. |
 | `dibujar_derivada(fig, c, aj)` | dM/dH de las dos ramas, cruda y suavizada, con el pico y su ancho a media altura. |
+| `ajuste_pico(d, funcion)` | Ajusta gaussiana, lorentziana, pseudo-Voigt o log-normal (FUNCIONES_PICO) a la dM/dH de los datos de una rama (`curve_fit`): centro, ancho a media altura, altura, fondo (y η o μ, σ) con su error, y el residuo rms. |
+| `_gauss`, `_lorentz`, `_pseudo_voigt`, `_log_normal` | Las funciones del ajuste del pico (fórmulas en su docstring y en «¿Cómo se hizo?»). |
+| `formato_grupo(e, p, color)` | Estilo de la dM/dH de los datos ("dat") o de la suavizada ("sua"); `dibujar_indicador` lo aplica también en la pestaña dM/dH. |
+| `dibujar_pico_dmdh(fig, c, aj)` | Pestaña dM/dH: un panel por rama con la cruda, la suavizada, el pico, los dos anchos, la base y los demás picos. |
 | `dibujar_ley(fig, c, aj)` | Puntos de alto campo y los dos ajustes; abajo, los residuos. |
 | `filas_parametros(nombres, ps, unidades)` | Tabla de parámetros: una fila por muestra. |
 | `tablas_muestra(c, p, aj)` | Curvas calculadas de una muestra para la carpeta del análisis: ciclo, dM/dH de cada rama, ΔM, diferencia de pendientes, ley de aproximación (modelo y residuo). |
