@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import inspect
 import io
+import re
 import tkinter as tk
 import tokenize
 from pathlib import Path
@@ -24,6 +25,35 @@ CARPETA = Path(__file__).resolve().parent
 AVISO = ("Elegí un paso de la lista. Esto mismo se guarda como texto al guardar los resultados.")
 
 
+# --------------------------------------------------- subíndices y superíndices
+# En los textos, «x_[abc]» es x con subíndice abc y «x^[2]», x con superíndice 2 (por ejemplo H_[irr]^[+]).
+# En pantalla se dibujan como subíndice y superíndice; en los archivos de texto quedan como x_abc y x^2.
+
+_INDICE = re.compile(r"([_^])\[([^\]]*)\]")
+
+
+def sin_formato(texto: str) -> str:
+    """El texto para un archivo .txt: x_[abc] → x_abc, x^[2] → x^2."""
+    return _INDICE.sub(lambda m: m.group(1) + m.group(2), texto)
+
+
+def preparar_indices(widget: tk.Text, familia: str = "Segoe UI", tamano: int = 10) -> None:
+    """Crea en un tk.Text las marcas «sub» y «sup» (letra más chica, bajada o subida)."""
+    chico = max(6, round(tamano * 0.72))
+    widget.tag_configure("sub", font=(familia, chico), offset=-round(tamano * 0.3))
+    widget.tag_configure("sup", font=(familia, chico), offset=round(tamano * 0.45))
+
+
+def escribir(widget: tk.Text, texto: str, *marcas: str) -> None:
+    """Agrega `texto` al final de un tk.Text, con los x_[…] y x^[…] como subíndices y superíndices."""
+    inicio = 0
+    for m in _INDICE.finditer(texto):
+        widget.insert(tk.END, texto[inicio:m.start()], marcas)
+        widget.insert(tk.END, m.group(2), marcas + ("sub" if m.group(1) == "_" else "sup",))
+        inicio = m.end()
+    widget.insert(tk.END, texto[inicio:], marcas)
+
+
 # ------------------------------------------------------------- archivo de texto
 
 
@@ -33,7 +63,8 @@ def documento(titulo: str, pasos) -> str:
     for i, (que, como, funciones, *_) in enumerate(pasos, 1):
         cab = f"{i}. {que}"
         codigo = ", ".join(f"{f.__name__} ({f.__module__}.py)" for f in funciones)
-        partes += ["", "", cab, "-" * len(cab), como, "", f"Código: {codigo}"]
+        cab = sin_formato(cab)
+        partes += ["", "", cab, "-" * len(cab), sin_formato(como), "", f"Código: {codigo}"]
     return "\n".join(partes) + "\n"
 
 
@@ -126,6 +157,7 @@ class PantallaComo(ttk.Frame):
         self.texto.tag_configure("codigo", font=("Consolas", 11), spacing1=0, spacing3=0)
         self.texto.tag_configure("comentario", foreground="#2e7d32")
         self.texto.tag_configure("link", foreground="#0b57d0", underline=True)
+        preparar_indices(self.texto, tamano=12)
         self.texto.tag_bind("link", "<Enter>", lambda e: self.texto.configure(cursor="hand2"))
         self.texto.tag_bind("link", "<Leave>", lambda e: self.texto.configure(cursor=""))
         barra = ttk.Scrollbar(der, orient=tk.VERTICAL, command=self.texto.yview)
@@ -196,8 +228,8 @@ class PantallaComo(ttk.Frame):
         que, como, funciones, *dibujar = self.pasos[sel[0]]
         self._mostrar_grafico(*dibujar)
         self._vaciar()
-        self.texto.insert("1.0", que + "\n", "titulo")
-        self.texto.insert(tk.END, como + "\n\n")
+        escribir(self.texto, que + "\n", "titulo")
+        escribir(self.texto, como + "\n\n")
         self.texto.insert(tk.END, "Ver el código que lo hace (solo lectura):\n", "gris")
         for f in funciones:
             self.texto.insert(tk.END, "  ")

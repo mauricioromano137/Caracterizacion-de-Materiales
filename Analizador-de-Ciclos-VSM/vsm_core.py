@@ -24,7 +24,7 @@ from typing import NamedTuple
 
 import numpy as np
 from matplotlib.figure import Figure
-from matplotlib.ticker import AutoLocator, Locator, MultipleLocator
+from matplotlib.ticker import AutoLocator, Locator, MaxNLocator, MultipleLocator
 from scipy.optimize import curve_fit
 from scipy.signal import find_peaks, savgol_filter
 
@@ -41,7 +41,6 @@ class Medicion(NamedTuple):
     m: np.ndarray  # momento (emu)
     vertices: tuple[int, ...]  # índices donde cambia el sentido del campo (del Setup)
     secciones: dict  # {"Units": {...}, "Setup": {...}, "Results": {...}}: texto, como en el archivo
-    equipo: dict  # Results del equipo que son números: {"Coercivity": 900.2, …}
 
     @property
     def nombre(self) -> str:
@@ -98,9 +97,7 @@ def leer_dat(ruta: str | Path) -> Medicion:
         raise ValueError("No encontré los bloques «Field Data» y «MomentX Data».")
     setup = secciones.get("Setup", {})
     vertices = tuple(int(float(v)) for v in setup.get("VertexPts", []) or ())
-    equipo = {k: n for k, v in secciones.get("Results", {}).items()
-              if isinstance(v, str) and (n := _numero(v)) is not None}
-    return Medicion(str(ruta), H, m, vertices, secciones, equipo)
+    return Medicion(str(ruta), H, m, vertices, secciones)
 
 
 def leer_txt(ruta: str | Path) -> Medicion:
@@ -120,7 +117,7 @@ def leer_txt(ruta: str | Path) -> Medicion:
     if not filas:
         raise ValueError("No encontré columnas de campo y momento.")
     datos = np.array(filas)
-    return Medicion(str(ruta), datos[:, 0], datos[:, 1], (), {"Cabecera": cabecera}, {})
+    return Medicion(str(ruta), datos[:, 0], datos[:, 1], (), {"Cabecera": cabecera})
 
 
 def leer(ruta: str | Path) -> Medicion:
@@ -159,16 +156,16 @@ class Muestra(NamedTuple):
     diametro_mm: float | None = None  # pastilla
     espesor_mm: float | None = None  # pastilla
     direccion: str = "OP"  # pastilla: "OP" (campo perpendicular a las caras) o "IP" (en el plano)
-    ms_teorica: float | None = None  # emu/g, para comparar con M(Hmáx)
 
 
 class Ajustes(NamedTuple):
     """Parámetros de los cálculos (iguales para todas las muestras de una pestaña)."""
     puntos_interseccion: int = 6  # puntos de cada ajuste local en las intersecciones con los ejes
-    umbral_irr: float = 1.0  # %: diferencia entre ramas, respecto de M(Hmáx), para el campo de irreversibilidad
-    criterio_irr: str = "relativo"  # umbral de H_irr: "relativo" (% de M(Hmáx)) o "ruido" (k·σ)
-    k_irr: float = 3.0  # umbral de H_irr = k·σ (criterio "ruido")
-    h_cerrado_irr: float = 0.0  # Oe: σ se mide en |H| ≥ este campo; 0 = 80 % del campo máximo
+    criterio_irr: str = "alto"  # criterio de H_irr: una clave de CRITERIOS_IRR
+    tol_irr_alto: float = 0.5  # % de M(Hmáx): cuánto puede apartarse ΔM de su valor en campo alto (criterio "alto")
+    ventana_irr_alto: float = 200.0  # Oe: ancho de la zona de campo alto donde se toma ese valor (criterio "alto")
+    tol_irr_pendiente: float = 1.0  # % del máximo de |dM/dH|: diferencia de pendientes admitida (criterio "pendientes")
+    corregir_deriva: bool = False  # restar una deriva lineal en el tiempo (cambia M: apagado por defecto)
     ventana_sg: int = 11  # puntos del suavizado Savitzky–Golay de la derivada (0 = sin suavizar)
     orden_sg: int = 2  # grado del polinomio del suavizado
     puntos_chi: int = 10  # puntos del tramo inicial para la susceptibilidad inicial
@@ -220,6 +217,7 @@ class Curvas(NamedTuple):
     unidad: str  # "emu/g", "emu/cm³" o "emu"
     tramos: Tramos
     modo: str
+    deriva: float | None = None  # M al final del ciclo − M al principio (en +Hmáx) que se restó, si se corrigió
     chi_alto: float | None = None  # pendiente restada (unidad/Oe), si se corrigió
     ms_alto: float | None = None
     N: float | None = None  # factor desmagnetizante (pastilla)
@@ -229,12 +227,35 @@ class Curvas(NamedTuple):
     avisos: tuple[str, ...] = ()
 
 
+PUNTOS_DERIVA = 5  # puntos promediados en cada punta del ciclo para medir la deriva
+
+
+def deriva_temporal(M: np.ndarray, tr: Tramos, n: int = PUNTOS_DERIVA) -> float:
+    """Diferencia entre el final y el principio del ciclo, los dos en +Hmáx: promedio de los últimos `n`
+    puntos de la rama ascendente menos el de los primeros `n` de la descendente. Si M no cambiara con el
+    tiempo, sería ≈ 0."""
+    a, c = tr.descendente.start, tr.ascendente.stop - 1
+    return float(np.mean(M[c - n + 1:c + 1]) - np.mean(M[a:a + n]))
+
+
+def corregir_deriva(M: np.ndarray, tr: Tramos) -> tuple[np.ndarray, float]:
+    """Resta una deriva que crece en línea recta con el tiempo, tomando el orden de los puntos como
+    medida del tiempo (barrido a velocidad constante): M_k → M_k − δ·(k − a)/(c − a), con δ =
+    `deriva_temporal`, a = primer punto de la rama descendente y c = último de la ascendente. Así el
+    final del ciclo coincide con el principio. El tramo inicial (antes de a) recibe la misma recta."""
+    a, c = tr.descendente.start, tr.ascendente.stop - 1
+    delta = deriva_temporal(M, tr)
+    k = np.arange(len(M))
+    return M - delta * (k - a) / (c - a), delta
+
+
 def preparar(med: Medicion, mu: Muestra, aj: Ajustes = Ajustes()) -> Curvas:
     """Normaliza el momento y aplica las correcciones pedidas, en este orden:
 
     1. Polvo: M = m / masa (emu/g). Pastilla: M = m / V (emu/cm³). Sin masa o sin medidas: emu.
-    2. Si se pide: se resta la pendiente de alto campo, M → M − χ_alto · H.
-    3. Pastilla: campo interno H_int = H − 4π N M y B = H_int + 4π M.
+    2. Si se pide: se resta la deriva en el tiempo (`corregir_deriva`).
+    3. Si se pide: se resta la pendiente de alto campo, M → M − χ_alto · H.
+    4. Pastilla: campo interno H_int = H − 4π N M y B = H_int + 4π M.
     """
     avisos = []
     H = med.H.astype(float)
@@ -252,6 +273,10 @@ def preparar(med: Medicion, mu: Muestra, aj: Ajustes = Ajustes()) -> Curvas:
     else:
         M, unidad = m, "emu"
         avisos.append("Sin masa: M queda en emu.")
+    tr = tramos(med)
+    delta = None
+    if aj.corregir_deriva:
+        M, delta = corregir_deriva(M, tr)
     chi = ms = None
     if aj.corregir_pendiente:
         try:
@@ -264,7 +289,7 @@ def preparar(med: Medicion, mu: Muestra, aj: Ajustes = Ajustes()) -> Curvas:
         N = factor_desmagnetizante(mu.diametro_mm, mu.espesor_mm, mu.direccion)
         H_int = H - CUATRO_PI * N * M
         B = H_int + CUATRO_PI * M
-    return Curvas(H_int, H, M, unidad, tramos(med), mu.modo, chi, ms, N, B, volumen, densidad,
+    return Curvas(H_int, H, M, unidad, tr, mu.modo, delta, chi, ms, N, B, volumen, densidad,
                   tuple(avisos))
 
 
@@ -346,50 +371,91 @@ def m_hmax(c: Curvas) -> tuple[float, float, float]:
     return (M[i] - M[j]) / 2, float(H[i]), float(H[j])
 
 
-CRITERIOS_IRR = {"relativo": "Proporcional a M(Hmáx)", "ruido": "Proporcional al ruido de ΔM"}
+CRITERIOS_IRR = {"alto": "ΔM constante respecto de su valor en campo alto",
+                 "pendientes": "Pendientes de las dos ramas iguales"}
+ZONA_APERTURA = (0.90, 0.98)  # fracción del campo máximo de la grilla donde se mide la apertura del ciclo
 
 
-def campo_irreversibilidad(H: np.ndarray, dM: np.ndarray, umbral: float) -> tuple[float, float]:
-    """(H_irr+, H_irr−): el |H| más alto, en cada sentido, donde ΔM = M_desc − M_asc supera `umbral`."""
-    abierto = dM > umbral
-    pos = H[(H > 0) & abierto]
-    neg = H[(H < 0) & abierto]
-    return float(pos.max()) if len(pos) else math.nan, float(neg.min()) if len(neg) else math.nan
+def campo_apartamiento(H: np.ndarray, y: np.ndarray, referencia: tuple[float, float], tolerancia: float,
+                       h_min: float = 0.0) -> tuple[float, float]:
+    """(H+, H−): el |H| más alto, en cada sentido, donde |y − referencia de ese lado| supera
+    `tolerancia`. Desde ahí hasta el campo máximo, y se mantiene dentro de la tolerancia. Si esa zona
+    no llega hasta `h_min` (contado desde el campo máximo), no está definido (nan)."""
+    tope = float(np.abs(H).max())
+    resultado = []
+    for signo, ref in zip((1, -1), referencia):
+        lado = signo * H > 0
+        fuera = lado & (np.abs(y - ref) > tolerancia)
+        if not fuera.any() or not math.isfinite(ref):
+            resultado.append(math.nan)
+            continue
+        h = float(np.abs(H[fuera]).max())
+        resultado.append(signo * h if tope - h >= h_min else math.nan)
+    return resultado[0], resultado[1]
 
 
 class Irreversibilidad(NamedTuple):
-    """ΔM entre ramas y H_irr con los dos criterios de umbral."""
+    """ΔM entre ramas, la apertura del ciclo en cada punta y H_irr con cada criterio."""
     H: np.ndarray  # grilla común de campo (Oe)
     dM: np.ndarray  # M_desc − M_asc en esa grilla
-    umbral_relativo: float  # umbral_irr % de M(Hmáx)
-    h_cerrado: float  # Oe: σ se mide en |H| ≥ h_cerrado
-    sigma: float  # raíz del valor cuadrático medio de ΔM en |H| ≥ h_cerrado
-    umbral_ruido: float  # k·σ
-    relativo: tuple[float, float]  # (H_irr+, H_irr−) con el umbral relativo
-    ruido: tuple[float, float]  # (H_irr+, H_irr−) con el umbral k·σ
+    apertura: tuple[float, float]  # ΔM medio cerca de +Hmáx y de −Hmáx (ZONA_APERTURA)
+    referencia: tuple[float, float]  # mediana de ΔM en la zona de campo alto de cada lado (criterio "alto")
+    tolerancia_alto: float  # tol_irr_alto % de M(Hmáx)
+    H_der: np.ndarray  # grilla de las pendientes (sin las puntas, ver `derivada`)
+    d_pendiente: np.ndarray  # dM/dH_desc − dM/dH_asc, suavizadas, en esa grilla
+    tolerancia_pendiente: float  # tol_irr_pendiente % del máximo de |dM/dH|
+    campos: dict  # criterio → (H_irr+, H_irr−)
 
     def h_irr(self, criterio: str) -> float:
         """(H_irr+ − H_irr−)/2 con el criterio elegido."""
-        hp, hn = self.relativo if criterio == "relativo" else self.ruido
+        hp, hn = self.campos[criterio]
         return (hp - hn) / 2
 
 
 def irreversibilidad(c: Curvas, aj: Ajustes, m_max: float) -> Irreversibilidad:
     """Las dos ramas se interpolan en una grilla común (`_en_grilla`) y se resta ΔM = M_desc − M_asc.
 
-    Umbral relativo: umbral_irr % de M(Hmáx). Umbral de ruido: k·σ, con σ = raíz del valor cuadrático
-    medio de ΔM en |H| ≥ h_cerrado (zona donde el ciclo se toma como cerrado; 0 = 80 % del campo máximo
-    de la grilla). En cada caso, H_irr± = el |H| más alto donde ΔM supera el umbral (`campo_irreversibilidad`).
+    Criterios para H_irr± (el |H| más alto, en cada sentido, donde las ramas todavía se separan):
+    - "alto": ΔM se aparta más de tol_irr_alto % de M(Hmáx) de su valor en campo alto (mediana de ΔM
+      en los últimos ventana_irr_alto Oe de ese lado). No depende de que ΔM llegue a 0 en el campo
+      máximo. Si ΔM no se mantiene constante al menos en esa ventana, no está definido.
+    - "pendientes": las pendientes de las dos ramas (dM/dH suavizadas, `derivada`, interpoladas en una
+      grilla común) difieren en más de tol_irr_pendiente % del máximo de |dM/dH|. Tampoco depende de
+      que ΔM llegue a 0.
+    Apertura: ΔM medio en ZONA_APERTURA del campo máximo, de cada lado. Un ciclo del material es
+    simétrico ante (H, M) → (−H, −M), con la misma apertura de los dos lados.
     """
     Hg, Md, Ma = _en_grilla(c)
     dM = Md - Ma
-    h_cerrado = aj.h_cerrado_irr if aj.h_cerrado_irr > 0 else 0.8 * float(Hg.max())
-    zona = np.abs(Hg) >= h_cerrado
-    sigma = float(np.sqrt(np.mean(dM[zona] ** 2))) if zona.sum() >= 3 else math.nan
-    rel = aj.umbral_irr / 100 * abs(m_max)
-    ruido = aj.k_irr * sigma
-    return Irreversibilidad(Hg, dM, rel, h_cerrado, sigma, ruido, campo_irreversibilidad(Hg, dM, rel),
-                            campo_irreversibilidad(Hg, dM, ruido) if math.isfinite(ruido) else (math.nan,) * 2)
+    tope = float(Hg.max())
+    apertura = tuple(float(np.mean(dM[(s * Hg >= ZONA_APERTURA[0] * tope) & (s * Hg <= ZONA_APERTURA[1] * tope)]))
+                     for s in (1, -1))
+    referencia = tuple(float(np.median(dM[s * Hg >= tope - aj.ventana_irr_alto])) if (s * Hg >= tope - aj.ventana_irr_alto).sum()
+                       else math.nan for s in (1, -1))
+    tol_alto = aj.tol_irr_alto / 100 * abs(m_max)
+    dd, da = derivada(c, "descendente", aj.ventana_sg, aj.orden_sg), derivada(c, "ascendente", aj.ventana_sg, aj.orden_sg)
+    t_der = min(dd.H.max(), da.H.max(), -dd.H.min(), -da.H.min())
+    Hp = np.linspace(-t_der, t_der, 4001)
+    dP = np.interp(Hp, dd.H, dd.suave) - np.interp(Hp, da.H, da.suave)
+    tol_p = aj.tol_irr_pendiente / 100 * max(np.abs(dd.suave).max(), np.abs(da.suave).max())
+    campos = {
+        "alto": campo_apartamiento(Hg, dM, referencia, tol_alto, aj.ventana_irr_alto),
+        "pendientes": campo_apartamiento(Hp, dP, (0.0, 0.0), tol_p),
+    }
+    return Irreversibilidad(Hg, dM, apertura, referencia, tol_alto, Hp, dP,
+                            tol_p, campos)
+
+
+# Ajuste que fija el límite (la tolerancia) de cada criterio de H_irr.
+LIMITE_IRR = {"alto": "tol_irr_alto", "pendientes": "tol_irr_pendiente"}
+
+
+def h_irr_con_limite(c: Curvas, aj: Ajustes, m_max: float, factor: float) -> float:
+    """H_irr con el criterio elegido y su límite (LIMITE_IRR) multiplicado por `factor`: muestra cuánto
+    depende H_irr del límite elegido (por ejemplo, con factor 0,5 y 2)."""
+    clave = LIMITE_IRR[aj.criterio_irr]
+    otro = aj._replace(**{clave: getattr(aj, clave) * factor})
+    return irreversibilidad(c, otro, m_max).h_irr(aj.criterio_irr)
 
 
 def areas(c: Curvas) -> dict[str, float]:
@@ -575,8 +641,6 @@ def parametros(c: Curvas, mu: Muestra, aj: Ajustes) -> dict[str, float]:
     p: dict[str, float] = {}
     n = aj.puntos_interseccion
     p["m_max"], p["h_max"], _ = m_hmax(c)
-    p["ms_teorica"] = mu.ms_teorica if mu.ms_teorica else math.nan
-    p["m_rel"] = p["m_max"] / mu.ms_teorica if mu.ms_teorica and c.unidad == "emu/g" else math.nan
     cr = intersecciones(c, n)
     mr_d, mr_a, hc_d, hc_a = cr.mr_desc, cr.mr_asc, cr.hc_desc, cr.hc_asc
     p["mr"] = (mr_d.valor - mr_a.valor) / 2
@@ -585,6 +649,8 @@ def parametros(c: Curvas, mu: Muestra, aj: Ajustes) -> dict[str, float]:
     p["hc_corrimiento"] = (hc_d.valor + hc_a.valor) / 2
     p["mr_mmax"] = p["mr"] / p["m_max"]
     p["h_irr"] = irreversibilidad(c, aj, p["m_max"]).h_irr(aj.criterio_irr)
+    p["h_irr_mitad"] = h_irr_con_limite(c, aj, p["m_max"], 0.5)  # tolerancia a la mitad
+    p["h_irr_doble"] = h_irr_con_limite(c, aj, p["m_max"], 2.0)  # tolerancia al doble
     # pendiente dM/dH en Hci: la recta local es H = a + b·M, así que dM/dH = 1/b
     pend = (abs(1 / hc_d.pendiente) + abs(1 / hc_a.pendiente)) / 2
     p["pendiente_hc"] = pend
@@ -610,8 +676,6 @@ def parametros(c: Curvas, mu: Muestra, aj: Ajustes) -> dict[str, float]:
 PARAMETROS = (
     ("m_max", "M a campo máximo, M(Hmáx)", "M"),
     ("h_max", "Campo máximo, Hmáx", "Oe"),
-    ("ms_teorica", "Ms teórica", "emu/g"),
-    ("m_rel", "M(Hmáx) / Ms teórica", ""),
     ("mr", "Remanencia, Mr", "M"),
     ("hci", "Coercitividad intrínseca, Hci (M = 0)", "Oe"),
     ("mr_mmax", "Mr / M(Hmáx)", ""),
@@ -639,8 +703,8 @@ PARAMETROS = (
 SOLO_PASTILLA = {"N", "densidad", "hc_b", "bhmax"}
 # Símbolo compacto de cada parámetro para la tabla de la imagen (notación matemática de matplotlib).
 SIMBOLOS_PARAMETRO = {
-    "m_max": r"$M(H_\mathrm{máx})$", "h_max": r"$H_\mathrm{máx}$", "ms_teorica": r"$M_s^\mathrm{T}$",
-    "m_rel": r"$M(H_\mathrm{máx})/M_s^\mathrm{T}$", "mr": r"$M_r$", "hci": r"$H_{ci}$",
+    "m_max": r"$M(H_\mathrm{máx})$", "h_max": r"$H_\mathrm{máx}$",
+    "mr": r"$M_r$", "hci": r"$H_{ci}$",
     "mr_mmax": r"$M_r/M(H_\mathrm{máx})$", "h_irr": r"$H_\mathrm{irr}$", "pendiente_hc": r"$(dM/dH)_{H_{ci}}$",
     "s_estrella": r"$S^*$", "dh3": r"$\Delta H_3$", "sfd3": "SFD3", "pico_dmdh": r"$H$ del pico de $dM/dH$",
     "fwhm_dmdh": r"FWHM de $dM/dH$", "dh_hci": r"FWHM$/H_{ci}$", "n_picos": r"Picos de $dM/dH$",
@@ -731,33 +795,23 @@ def unidad_de(clave: str, unidad_M: str) -> str:
     return u
 
 
-# --------------------------------------------------------- comparación con el equipo
-
-COMPARABLES = (  # (clave propia, clave del equipo)
-    ("hci", "Coercivity"), ("mr", "Retentivity"), ("m_max", "Magnetization"),
-    ("mr_mmax", "Squareness"), ("pendiente_hc", "SlopeAtHc"), ("s_estrella", "SStar"), ("dh3", "dH3"), ("sfd3", "SFD3"),
-    ("area", "TotalArea"), ("area_q1", "AreaFirstQuad"), ("area_q2", "AreaSecondQuad"),
-    ("area_q3", "AreaThirdQuad"), ("area_q4", "AreaFourthQuad"), ("pendiente_2", "InitialSlope"),
-)
+# ------------------------------------------------------------- metadatos
 
 
-def comparar_con_equipo(med: Medicion, aj: Ajustes) -> list[tuple[str, float, float, float]]:
-    """[(parámetro, propio, equipo, diferencia %)] en emu y Oe, sin correcciones (como el equipo).
-
-    «pendiente_2» es la pendiente entre los dos primeros puntos, que es lo que el equipo llama
-    InitialSlope.
-    """
-    c = preparar(med, Muestra())
-    p = parametros(c, Muestra(), aj)
-    ini = susceptibilidad_inicial(c, 2)
-    p["pendiente_2"] = ini[0] if ini else math.nan
-    filas = []
-    for propia, del_equipo in COMPARABLES:
-        if del_equipo in med.equipo:
-            e, v = med.equipo[del_equipo], p.get(propia, math.nan)
-            dif = 100 * (abs(v) - abs(e)) / abs(e) if e else math.nan
-            filas.append((f"{del_equipo} ({propia})", v, e, dif))
-    return filas
+def texto_metadatos(med: Medicion) -> str:
+    """Los datos del archivo medido que no son la curva (unidades, configuración de la medición y
+    resultados del equipo), como texto: una sección por bloque y una línea «clave = valor». Las listas
+    largas (más de 20 valores) se resumen; están completas en el archivo original."""
+    partes = [f"Archivo: {Path(med.ruta).name}", f"Ruta al cargarlo: {med.ruta}", f"Puntos: {len(med.H)}"]
+    for seccion, datos in med.secciones.items():
+        if not datos:
+            continue
+        partes += ["", f"[{seccion}]"]
+        for k, v in datos.items():
+            if isinstance(v, list):
+                v = ", ".join(map(str, v)) if len(v) <= 20 else f"lista de {len(v)} valores"
+            partes.append(f"{k} = {v}")
+    return "\n".join(partes) + "\n"
 
 
 # --------------------------------------------------------------------- figuras
@@ -998,7 +1052,7 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
                 _ramas(ax, H, c.M, c.tramos, s.color, e, s.nombre)
         u = " / ".join(sorted(unidades)) or "emu"
         tx = {"aplicado": "H aplicado (Oe)"}.get(vista, "H (Oe)" if vista != "bh" else "H interno (Oe)")
-        ty = {"derivada": f"dM/dH ({u}/Oe)", "bh": "B (G)"}.get(vista, f"M ({u})")
+        ty = {"derivada": r"$\dfrac{dM}{dH}$" + f" ({u}/Oe)", "bh": "B (G)"}.get(vista, f"M ({u})")
         abajo = k + cols >= len(paneles)  # no hay panel debajo
         if e.comun_x and not abajo:
             ax.tick_params(labelbottom=False)
@@ -1067,6 +1121,167 @@ def guardar_figura(ruta, series, vista, e: Estilo, limites=None, anotaciones=(),
 
 
 # ------------------------------------------------- gráficos de cada indicador
+# Cada pestaña de indicador tiene su propio Estilo (mismos valores por defecto que «Ciclos»). Las
+# funciones dibujar_* arman el contenido; dibujar_indicador les aplica el aspecto, los colores elegidos,
+# la tabla y las anotaciones, igual en pantalla y en la imagen guardada.
+
+
+def a_mathtext(texto: str) -> str:
+    """De la marca de subíndices de los textos (x_[abc], x^[2]) a notación de matplotlib ($x_{abc}$)."""
+    import re
+
+    def cambiar(m):
+        partes = re.findall(r"([_^])\[([^\]]*)\]", m.group(2))
+        return "$" + m.group(1) + "".join(f"{s}{{\\mathrm{{{x}}}}}" for s, x in partes) + "$"
+    return re.sub(r"([A-Za-zΔχρ]*)((?:[_^]\[[^\]]*\])+)", cambiar, texto)
+
+
+def nombre_elemento(a) -> str | None:
+    """Nombre con que se recolorea un elemento del gráfico: su gid o, si no tiene, su texto de leyenda.
+    Los que empiezan con «_» no se ofrecen (rectas H = 0 y M = 0, símbolos solo para la leyenda)."""
+    from matplotlib.axis import Axis
+    if isinstance(a, Axis):
+        return None
+    nombre = a.get_gid() or (a.get_label() if hasattr(a, "get_label") else None)
+    return nombre if isinstance(nombre, str) and nombre and not nombre.startswith("_") else None
+
+
+def color_de(a) -> str | None:
+    """Color de un elemento del gráfico (línea, texto, relleno), en #rrggbb; None si no tiene."""
+    from matplotlib import colors as mcolors
+    try:
+        if hasattr(a, "get_color") and not hasattr(a, "get_facecolor"):
+            return mcolors.to_hex(a.get_color())
+        if hasattr(a, "get_facecolor"):
+            fc = a.get_facecolor()
+            fc = fc[0] if getattr(fc, "ndim", 1) == 2 and len(fc) else fc
+            return mcolors.to_hex(fc, keep_alpha=False)
+    except (ValueError, TypeError, IndexError):
+        return None
+    return None
+
+
+def poner_color(a, color: str) -> None:
+    """Cambia el color de un elemento sin tocar su transparencia ni si el símbolo va hueco."""
+    if hasattr(a, "set_markeredgecolor"):  # línea o símbolos
+        hueco = isinstance(a.get_markerfacecolor(), str) and a.get_markerfacecolor() == "none"
+        a.set_color(color)
+        a.set_markeredgecolor(color)
+        if not hueco:
+            a.set_markerfacecolor(color)
+    elif hasattr(a, "set_facecolor"):  # rellenos y rectángulos
+        alfa = a.get_alpha()
+        if hasattr(a, "get_fill") and not a.get_fill():
+            a.set_edgecolor(color)
+        else:
+            a.set_facecolor(color)
+        a.set_alpha(alfa)
+    elif hasattr(a, "set_color"):  # textos
+        a.set_color(color)
+
+
+def elementos(fig: Figure) -> dict[str, str]:
+    """Elementos que se pueden recolorear: nombre → color actual (en el orden en que se dibujaron)."""
+    hallados = {}
+    for ax in fig.axes:
+        for a in ax.get_children():
+            nombre = nombre_elemento(a)
+            if nombre and nombre not in hallados:
+                color = color_de(a)
+                if color:
+                    hallados[nombre] = color
+    return hallados
+
+
+def tamano_indicador(e: Estilo, tabla: TablaImagen | None = None) -> tuple[float, float]:
+    """Tamaño en pulgadas del gráfico de un indicador (un panel del estilo) y, si hay, la tabla debajo."""
+    return e.ancho_cm / 2.54, e.alto_cm / 2.54 + alto_tabla(tabla, e)
+
+
+def _alinear_titulo_comun(fig: Figure, ejes: list) -> None:
+    """El título vertical común a varios paneles apilados (marcado «_comun») se pone en la misma
+    vertical que el título del primer panel, ya con los márgenes acomodados."""
+    comunes = [ax for ax in ejes[1:] if ax.yaxis.label.get_gid() == "_comun"]
+    if not comunes:
+        if len(ejes) > 1:  # paneles apilados, cada uno con su título: en la misma vertical
+            fig.align_ylabels(ejes)
+        return
+    r = fig._get_renderer()
+    ejes[0].get_tightbbox(r)  # actualiza la posición del título del primer panel
+    caja = ejes[0].yaxis.label.get_window_extent(r)
+    for ax in comunes:
+        x = ax.transAxes.inverted().transform(((caja.x0 + caja.x1) / 2, 0))[0]
+        ax.yaxis.set_label_coords(x, ax._y_comun,
+                                  transform=ax.transAxes)
+
+
+def dibujar_indicador(fig: Figure, contenido, e: Estilo, colores: dict | None = None, anotaciones=(),
+                      vista: str = "", tabla: TablaImagen | None = None) -> list:
+    """Dibuja el gráfico de un indicador: `contenido(fig)` arma las curvas; después se aplican el
+    aspecto del estilo (letra, marcas, marco, intervalo entre marcas, títulos, leyenda, rectas H = 0
+    y M = 0, relación alto/ancho si hay un solo panel), los colores elegidos (nombre → color), la tabla
+    debajo y las anotaciones de esta vista (panel = número de eje, desde 1). Devuelve los ejes."""
+    fig.clear()
+    contenido(fig)
+    ejes = [ax for ax in fig.axes if not getattr(ax, "_gemelo", False)]  # sin los ejes verticales derechos
+    for ax in fig.axes:
+        if getattr(ax, "_gemelo", False):  # eje vertical derecho de otro panel: marcas solo a la derecha
+            ax.tick_params(direction="in", which="both", left=False, right=True, length=e.largo_tick,
+                           width=e.ancho_borde, labelsize=e.fuente * 0.85)
+            if e.aspecto > 0 and len(ejes) == 1:
+                ax.set_box_aspect(e.aspecto)
+            ax.yaxis.label.set_fontsize(e.fuente)
+            for a in ax.get_children():
+                nombre = nombre_elemento(a)
+                if colores and nombre in colores:
+                    poner_color(a, colores[nombre])
+    for k, ax in enumerate(ejes):
+        _ejes_bonitos(ax, e._replace(aspecto=e.aspecto if len(ejes) == 1 else 0))
+        if getattr(ax, "_gemelo_de", None) is not None:
+            ax.tick_params(right=False)
+        arriba = getattr(ax, "_eje_arriba", None)
+        if arriba is not None:  # segundo eje horizontal (conversión del de abajo)
+            ax.tick_params(top=False)
+            arriba.tick_params(direction="in", which="both", length=e.largo_tick, width=e.ancho_borde,
+                               labelsize=e.fuente * 0.85)
+            arriba.xaxis.label.set_fontsize(e.fuente)
+        for linea in list(ax.lines):
+            if linea.get_gid() == "_cero" and not e.ver_ejes_cero:
+                linea.remove()
+        ax.xaxis.label.set_fontsize(e.fuente)
+        ax.yaxis.label.set_fontsize(e.fuente * (0.8 if ax.yaxis.label.get_gid() == "_comun" else 1))
+        if e.titulo_x and ax.get_xlabel():
+            ax.set_xlabel(e.titulo_x)
+        if e.titulo_y and k == 0:
+            ax.set_ylabel(e.titulo_y)
+        for a in ax.get_children():
+            nombre = nombre_elemento(a)
+            if colores and nombre in colores:
+                poner_color(a, colores[nombre])
+        ley = ax.get_legend()
+        if ley is not None:
+            lugar = ley._loc
+            ley.remove()
+            if e.ver_leyenda:  # se rehace: toma los colores nuevos y la letra del estilo
+                manijas, textos = ax.get_legend_handles_labels()
+                gemelo = getattr(ax, "_gemelo_de", None)
+                if gemelo is not None:  # también las curvas del eje derecho
+                    m2, t2 = gemelo.get_legend_handles_labels()
+                    manijas, textos = manijas + m2, textos + t2
+                ax.legend(manijas, textos, frameon=False, fontsize=e.fuente * 0.75, loc=lugar)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        abajo = alto_tabla(tabla, e) / fig.get_figheight()
+        fig.tight_layout(rect=(0, abajo, 1, 1))
+    _alinear_titulo_comun(fig, ejes)
+    if tabla is not None:
+        dibujar_tabla(fig, tabla, e, abajo)
+    for a in anotaciones:
+        if a.vista == vista and 1 <= a.panel <= len(ejes):
+            dibujar_anotacion(ejes[a.panel - 1], a)
+    return ejes
+
+
 
 
 GRIS = "#9a9a9a"
@@ -1079,8 +1294,8 @@ def _uno(fig: Figure, xl: str, yl: str):
     ax.tick_params(direction="in", top=True, right=True)
     ax.set_xlabel(xl)
     ax.set_ylabel(yl)
-    ax.axhline(0, color="#bbb", lw=0.6, zorder=0)
-    ax.axvline(0, color="#bbb", lw=0.6, zorder=0)
+    ax.axhline(0, color="#bbb", lw=0.6, zorder=0, gid="_cero")
+    ax.axvline(0, color="#bbb", lw=0.6, zorder=0, gid="_cero")
     return ax
 
 
@@ -1201,31 +1416,70 @@ def dibujar_area(fig: Figure, c: Curvas, p: dict) -> None:
 
 
 def dibujar_irreversibilidad(fig: Figure, c: Curvas, p: dict, aj: Ajustes) -> None:
-    """ΔM = M_desc − M_asc contra H con el umbral del criterio usado y H_irr− y H_irr+. Con el criterio
-    del ruido, sombreada la zona donde se calcula el ruido."""
+    """Lo que usa el criterio elegido, con H_irr− y H_irr+: ΔM = M_desc − M_asc con la banda de
+    tolerancia alrededor del valor de campo alto de cada lado o, con el de pendientes, la diferencia
+    de dM/dH entre las ramas y su tolerancia. Abajo, `_distancia_al_cierre`."""
     ir = irreversibilidad(c, aj, p["m_max"])
-    ax = _uno(fig, "$H$ (Oe)", r"$\Delta M = M_\mathrm{desc} - M_\mathrm{asc}$" + f" ({c.unidad})")
-    ax.plot(ir.H, ir.dM, color="#1f77b4", lw=1, label=r"$\Delta M$", gid="ΔM")
-    ax.axhline(0, color="#bbb", lw=0.6)
-    if aj.criterio_irr == "ruido":
-        umbral, (hp, hn) = ir.umbral_ruido, ir.ruido
-        texto = f"umbral: {aj.k_irr:g} × ruido de " + r"$\Delta M$"
-        h_tope = float(np.abs(ir.H).max())
-        for signo in (1, -1):
-            ax.axvspan(signo * ir.h_cerrado, signo * h_tope, color="#999999", alpha=0.2, lw=0,
-                       gid="zona del cálculo del ruido",
-                       label="zona del cálculo del ruido" if signo == 1 else None)
+    hp, hn = ir.campos[aj.criterio_irr]
+    tope = float(np.abs(ir.H).max())
+    fig.clear()
+    ax, ab = fig.subplots(2, 1, sharex=True, gridspec_kw={"hspace": 0})
+    for a in (ax, ab):
+        a.tick_params(direction="in", top=True, right=True)
+        a.axvline(0, color="#bbb", lw=0.6, zorder=0, gid="_cero")
+    ax.axhline(0, color="#bbb", lw=0.6, zorder=0, gid="_cero")
+    ab.set_xlabel("$H$ (Oe)")
+    ax.yaxis.set_major_locator(_SinExtremo(AutoLocator(), "inferior"))
+    _distancia_al_cierre(ab, ir, aj, c.unidad)
+    if aj.criterio_irr == "pendientes":
+        ax.set_ylabel(r"$\Delta\!\left(\dfrac{dM}{dH}\right)$" + f" ({c.unidad}/Oe)")
+        ax.plot(ir.H_der, ir.d_pendiente, color="#1f77b4", lw=1, gid="Δ(dM/dH)",
+                label=r"$\Delta\!\left(\dfrac{dM}{dH}\right) = \left(\dfrac{dM}{dH}\right)_\mathrm{desc} - \left(\dfrac{dM}{dH}\right)_\mathrm{asc}$")
+        for s in (1, -1):
+            ax.axhline(s * ir.tolerancia_pendiente, color="#d62728", ls="--", lw=1, gid="tolerancia",
+                       label=f"tolerancia: {aj.tol_irr_pendiente:g} % del máximo de " + r"$\left|\dfrac{dM}{dH}\right|$" if s == 1 else None)
     else:
-        umbral, (hp, hn) = ir.umbral_relativo, ir.relativo
-        texto = f"umbral: {aj.umbral_irr:g} % de " + r"$M(H_\mathrm{máx})$"
-    if math.isfinite(umbral):
-        ax.axhline(umbral, color="#d62728", ls="--", lw=1, label=texto, gid="umbral")
+        ax.set_ylabel(r"$\Delta M$" + f" ({c.unidad})")
+        ax.plot(ir.H, ir.dM, color="#1f77b4", lw=1, label=r"$\Delta M = M_\mathrm{desc} - M_\mathrm{asc}$", gid="ΔM")
+        for s, ref in zip((1, -1), ir.referencia):
+            if not math.isfinite(ref):
+                continue
+            ax.axvspan(s * (tope - aj.ventana_irr_alto), s * tope, color="#999999", alpha=0.2, lw=0,
+                       gid="zona de campo alto", label="zona de campo alto" if s == 1 else None)
+            for borde in (ref - ir.tolerancia_alto, ref + ir.tolerancia_alto):
+                ax.plot([0, s * tope], [borde, borde], color="#d62728", ls="--", lw=1, gid="tolerancia",
+                        label=(f"valor de campo alto ± {aj.tol_irr_alto:g} % de " + r"$M(H_\mathrm{máx})$")
+                        if s == 1 and borde < ref else None)
     primero = True
     for h in (hn, hp):
         if math.isfinite(h):
-            ax.axvline(h, color="k", lw=0.8, gid="Hᵢᵣᵣ⁻ y Hᵢᵣᵣ⁺", label=r"$H_\mathrm{irr}^-$ y $H_\mathrm{irr}^+$" if primero else None)
+            for a in (ax, ab):
+                a.axvline(h, color="k", lw=0.8, gid="Hᵢᵣᵣ⁻ y Hᵢᵣᵣ⁺",
+                          label=r"$H_\mathrm{irr}^-$ y $H_\mathrm{irr}^+$" if primero and a is ax else None)
             primero = False
     ax.legend(frameon=False, fontsize=9, loc="upper right")
+
+
+def _distancia_al_cierre(ax, ir: Irreversibilidad, aj: Ajustes, unidad: str) -> None:
+    """Panel de abajo de «Campo de irreversibilidad»: en escala logarítmica, cuánto se separan las ramas
+    según el criterio, y el límite. Más allá de H_irr la curva queda por debajo del límite hasta el
+    campo máximo."""
+    criterio = aj.criterio_irr
+    if criterio == "pendientes":
+        H, y, limite = ir.H_der, np.abs(ir.d_pendiente), ir.tolerancia_pendiente
+        titulo = r"$\left|\Delta\!\left(\dfrac{dM}{dH}\right)\right|$" + f" ({unidad}/Oe)"
+    else:
+        H = ir.H
+        ref = np.where(H >= 0, ir.referencia[0], ir.referencia[1])
+        y, limite = np.abs(ir.dM - ref), ir.tolerancia_alto
+        titulo = r"$|\Delta M - \Delta M_\mathrm{alto}|$" + f" ({unidad})"
+    positivo = y > 0
+    ax.semilogy(H[positivo], y[positivo], color="#1f77b4", lw=0.8, gid="separación de las ramas (escala log.)")
+    if math.isfinite(limite) and limite > 0:
+        ax.axhline(limite, color="#d62728", ls="--", lw=1, gid="límite del criterio")
+        fondo = np.percentile(y[positivo], 1) if positivo.any() else limite / 100
+        ax.set_ylim(max(fondo, limite / 1000) / 2, max(float(y.max()), limite) * 2)
+    ax.set_ylabel(titulo)
 
 
 def dibujar_chi(fig: Figure, c: Curvas, aj: Ajustes) -> None:
@@ -1249,7 +1503,7 @@ def dibujar_chi(fig: Figure, c: Curvas, aj: Ajustes) -> None:
 
 def dibujar_derivada(fig: Figure, c: Curvas, aj: Ajustes) -> None:
     """dM/dH de las dos ramas, cruda y suavizada, con el pico y su ancho a media altura."""
-    ax = _uno(fig, "$H$ (Oe)", f"$dM/dH$ ({c.unidad}/Oe)")
+    ax = _uno(fig, "$H$ (Oe)", r"$\dfrac{dM}{dH}$" + f" ({c.unidad}/Oe)")
     for cual, color in (("descendente", "#1f77b4"), ("ascendente", "#d62728")):
         d = derivada(c, cual, aj.ventana_sg, aj.orden_sg)
         ax.plot(d.H, d.cruda, ".", ms=2, color=color, alpha=0.3)
@@ -1298,10 +1552,16 @@ def dibujar_ley(fig: Figure, c: Curvas, aj: Ajustes) -> None:
         ar.text(0.01, 0.94, nombre, transform=ar.transAxes, ha="left", va="top", fontsize=9, color=color,
                 zorder=5, gid=nombre, bbox=dict(facecolor="white", edgecolor="none", alpha=0.85, pad=1.5))
     ax.set_ylabel(f"$M$ ({c.unidad})")
-    ejes[1].set_ylabel(r"$M_\mathrm{medido} - M_\mathrm{modelo}$" + f" ({c.unidad})", fontsize=9)
-    ejes[1].yaxis.set_label_coords(-0.09, 1 - 0.5 * len(hechos), transform=ejes[1].transAxes)
+    letras = "/".join(r.modelo for r, _, _ in hechos)  # «A/B»: el mismo título vale para los dos paneles
+    ejes[1].set_ylabel(f"$M - M_\\mathrm{{{letras}}}$ ({c.unidad})", fontsize=9, gid="_comun")
+    ejes[1]._y_comun = 1 - 0.5 * len(hechos)  # centro de los paneles de residuos, en fracción del primero
+    ejes[1].yaxis.set_label_coords(-0.09, ejes[1]._y_comun, transform=ejes[1].transAxes)
     ejes[-1].set_xlabel("$|H|$ (Oe)")
     ax.legend(frameon=False, fontsize=9, loc="lower right")
+    # Paneles pegados: sin la marca más baja en el de arriba ni las extremas en los de residuos.
+    ax.yaxis.set_major_locator(_SinExtremo(AutoLocator(), "inferior"))
+    for ar in ejes[1:]:
+        ar.yaxis.set_major_locator(MaxNLocator(nbins=3, prune="both"))
 
 
 # --------------------------------------------------------------- exportar
@@ -1317,6 +1577,149 @@ def filas_parametros(nombres: list[str], ps: list[dict], unidades: list[str]) ->
             fila[f"{n} [{unidad_de(k, u)}]"] = "" if not math.isfinite(v) else f"{v:.6g}"
         filas.append(fila)
     return filas
+
+
+def tablas_muestra(c: Curvas, p: dict, aj: Ajustes) -> dict[str, tuple[list[str], list]]:
+    """Las curvas calculadas de una muestra, para guardarlas como tablas: nombre del archivo →
+    (títulos de las columnas, columnas). Las columnas de una tabla tienen el mismo largo.
+
+    - ciclo: cada punto medido, con su tramo, el campo aplicado y el usado, M corregida y B (pastilla).
+    - dMdH_descendente / dMdH_ascendente: dM/dH cruda y suavizada (`derivada`, ajustes de la sección dM/dH).
+    - irreversibilidad_deltaM: ΔM = M_desc − M_asc en la grilla común (`irreversibilidad`).
+    - irreversibilidad_pendientes: (dM/dH)_desc − (dM/dH)_asc en su grilla.
+    - alto_campo_modelo_A / _B: los puntos ajustados con la ley de aproximación (H < 0 dados vuelta),
+      el modelo y el residuo. Falta la del modelo que no se pudo ajustar.
+    """
+    u = c.unidad
+    tramo = np.full(len(c.H), "", dtype=object)
+    for nombre in ("inicial", "descendente", "ascendente"):
+        tramo[getattr(c.tramos, nombre)] = nombre
+    cab = ["punto", "tramo", "H aplicado (Oe)", "H (Oe)", f"M ({u})"]
+    cols = [np.arange(1, len(c.H) + 1), tramo, c.H_aplicado, c.H, c.M]
+    if c.B is not None:
+        cab, cols = cab + ["B (G)"], cols + [c.B]
+    tablas = {"ciclo": (cab, cols)}
+    for cual in ("descendente", "ascendente"):
+        d = derivada(c, cual, aj.ventana_sg, aj.orden_sg)
+        tablas[f"dMdH_{cual}"] = (["H (Oe)", f"dM/dH cruda ({u}/Oe)", f"dM/dH suavizada ({u}/Oe)"],
+                                  [d.H, d.cruda, d.suave])
+    ir = irreversibilidad(c, aj, p["m_max"])
+    tablas["irreversibilidad_deltaM"] = (["H (Oe)", f"ΔM = M_desc − M_asc ({u})"], [ir.H, ir.dM])
+    tablas["irreversibilidad_pendientes"] = (
+        ["H (Oe)", f"(dM/dH)_desc − (dM/dH)_asc ({u}/Oe)"], [ir.H_der, ir.d_pendiente])
+    for modelo, f in (("A", _ley_a), ("B", _ley_b)):
+        try:
+            ley = ley_aproximacion(c, aj.las_hmin, modelo)
+        except (ValueError, RuntimeError):
+            continue
+        Mm = f(ley.H, *ley.valores.values())
+        tablas[f"alto_campo_modelo_{modelo}"] = (
+            ["signo de H medido", "|H| (Oe)", f"M medida, signo de H ({u})", f"M del modelo {modelo} ({u})",
+             f"M medida − M del modelo ({u})"], [ley.signo, ley.H, ley.M, Mm, ley.M - Mm])
+    return tablas
+
+
+# ------------------------------------------------- otras comparaciones (entre muestras)
+
+COLORES_SERIE = ("#1f77b4", "#d62728", "#2ca02c", "#ff7f0e")  # una serie por pestaña (polvo, pastilla)
+ESTILOS_EJE = ("o-", "s--")  # parámetro del eje izquierdo y del derecho
+
+
+class PuntoComparacion(NamedTuple):
+    """Una muestra en «Otras comparaciones»."""
+    serie: str  # pestaña de donde viene («Polvo», «Pastilla»): cada una es una serie
+    muestra: str  # etiqueta de la muestra
+    unidad: str  # unidad de M de la muestra
+    x: float  # valor en el eje horizontal
+    params: dict  # parámetros de la muestra (`parametros`)
+
+
+def nombre_parametro(clave: str) -> str:
+    """Nombre del parámetro en PARAMETROS."""
+    return next(n for k, n, _ in PARAMETROS if k == clave)
+
+
+def rango_h_irr(p: dict) -> tuple[float, float]:
+    """(mínimo, máximo) de H_irr con la tolerancia a la mitad y al doble."""
+    v = [p.get("h_irr_mitad", math.nan), p.get("h_irr_doble", math.nan)]
+    v = [x for x in v if math.isfinite(x)]
+    return (min(v), max(v)) if v else (math.nan, math.nan)
+
+
+def paneles_comparacion(claves_y: list[str], dos_por_panel: bool) -> list[list[str]]:
+    """Qué parámetros van en cada panel: uno por panel o, de a dos, el segundo en el eje derecho."""
+    if dos_por_panel:
+        return [claves_y[i:i + 2] for i in range(0, len(claves_y), 2)]
+    return [[k] for k in claves_y]
+
+
+def tabla_comparacion(puntos: list[PuntoComparacion], claves_y: list[str], x_titulo: str,
+                      barras_irr: bool) -> tuple[list[str], list]:
+    """Los datos del gráfico de «Otras comparaciones», para un .csv: serie, muestra, x y cada
+    parámetro con su unidad; con las barras de H_irr, también su mínimo y su máximo."""
+    cab = ["serie", "muestra", x_titulo]
+    cols = [[p.serie for p in puntos], [p.muestra for p in puntos], [p.x for p in puntos]]
+    for k in claves_y:
+        unidades = sorted({unidad_de(k, p.unidad) for p in puntos} - {""})
+        cab.append(nombre_parametro(k) + (f" ({' / '.join(unidades)})" if unidades else ""))
+        cols.append([p.params.get(k, math.nan) for p in puntos])
+        if k == "h_irr" and barras_irr:
+            rangos = [rango_h_irr(p.params) for p in puntos]
+            cab += ["H_irr con la tolerancia al doble o a la mitad: mínimo (Oe)", "máximo (Oe)"]
+            cols += [[r[0] for r in rangos], [r[1] for r in rangos]]
+    return cab, cols
+
+
+def dibujar_comparacion(fig: Figure, puntos: list[PuntoComparacion], claves_y: list[str], x_titulo: str,
+                        etiquetas_x: list[str] | None, dos_por_panel: bool, eje_arriba: tuple | None,
+                        barras_irr: bool) -> None:
+    """Parámetros de las muestras contra el eje horizontal elegido: un panel por parámetro, o de a dos
+    (el segundo en el eje vertical derecho, con cuadrados y línea discontinua). Una serie por pestaña
+    (color). `etiquetas_x`: nombres de las muestras si el eje horizontal es el orden. `eje_arriba`:
+    (título, a, b) para un segundo eje horizontal arriba, x' = a·x + b. `barras_irr`: H_irr con
+    barras entre la tolerancia al doble y a la mitad (`rango_h_irr`)."""
+    fig.clear()
+    grupos = paneles_comparacion(claves_y, dos_por_panel)
+    ejes = fig.subplots(len(grupos), 1, sharex=True, squeeze=False)[:, 0]
+    series = list(dict.fromkeys(p.serie for p in puntos))
+    for ax, grupo in zip(ejes, grupos):
+        destinos = [ax]
+        if len(grupo) == 2:
+            derecho = ax.twinx()
+            derecho._gemelo = True
+            ax._gemelo_de = derecho
+            destinos.append(derecho)
+        for d, k, estilo in zip(destinos, grupo, ESTILOS_EJE):
+            simbolo = SIMBOLOS_PARAMETRO.get(k, nombre_parametro(k))
+            for color, serie in zip(COLORES_SERIE, series):
+                pts = sorted(((p.x, p.params[k], p) for p in puntos if p.serie == serie and math.isfinite(p.x)
+                              and math.isfinite(p.params.get(k, math.nan))), key=lambda q: q[0])
+                if not pts:
+                    continue
+                nombre = f"{serie}: {nombre_parametro(k)}"
+                xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+                d.plot(xs, ys, estilo, color=color, mfc="white", lw=1.2, gid=nombre,
+                       label=f"{serie}, {simbolo}" if len(series) > 1 or len(grupo) > 1 else None)
+                if k == "h_irr" and barras_irr:
+                    for x, _, p in pts:
+                        lo, hi = rango_h_irr(p.params)
+                        if math.isfinite(lo):
+                            d.plot([x, x], [lo, hi], color=color, lw=1, gid=nombre)
+            unidades = sorted({unidad_de(k, p.unidad) for p in puntos} - {""})
+            d.set_ylabel(simbolo + (f" ({' / '.join(unidades)})" if unidades else ""))
+        manijas = sum((d.get_legend_handles_labels()[0] for d in destinos), [])
+        if manijas:
+            ax.legend(frameon=False, fontsize=9, loc="best")
+    if etiquetas_x:
+        ejes[-1].set_xticks(range(len(etiquetas_x)), etiquetas_x, rotation=30, ha="right")
+    else:
+        ejes[-1].set_xlabel(x_titulo)
+    if eje_arriba is not None:
+        titulo, a, b = eje_arriba
+        if a:
+            arriba = ejes[0].secondary_xaxis("top", functions=(lambda x: a * x + b, lambda y: (y - b) / a))
+            arriba.set_xlabel(titulo)
+            ejes[0]._eje_arriba = arriba
 
 
 def texto_curvas(c: Curvas) -> str:

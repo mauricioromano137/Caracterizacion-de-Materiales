@@ -95,6 +95,15 @@ def pasos_vsm(nombre: str, med: vc.Medicion, mu: vc.Muestra, c: vc.Curvas, p: di
             texto.append(f"Densidad de la pastilla = masa / V = {n(c.densidad)} g/cm³.")
     else:
         texto.append("Sin masa: M = m (emu).")
+    if c.deriva is not None:
+        texto.append(
+            f"Corrección de la deriva en el tiempo: δ = M al final del ciclo − M al principio (los dos en "
+            f"+Hmáx; promedio de {vc.PUNTOS_DERIVA} puntos en cada punta) = {n(c.deriva)} {u}. Con el orden de "
+            f"los puntos como medida del tiempo, se resta una recta: M_k → M_k − δ·(k − a)/(c − a), con a = "
+            f"{c.tramos.descendente.start} (primer punto de la rama descendente) y c = "
+            f"{c.tramos.ascendente.stop - 1} (último de la ascendente).")
+    else:
+        texto.append("Sin corrección de deriva.")
     if c.chi_alto is not None:
         texto.append(
             f"Corrección de la pendiente de alto campo: con los puntos |H| ≥ {n(aj.h_corte, 0)} Oe se "
@@ -110,7 +119,8 @@ def pasos_vsm(nombre: str, med: vc.Medicion, mu: vc.Muestra, c: vc.Curvas, p: di
             f"H_int = H − 4π N M. Inducción B = H_int + 4π M (G).")
     texto += [f"Avisos: {' '.join(c.avisos)}"] if c.avisos else []
     pasos.append(("Normalización y correcciones", "\n\n".join(texto),
-                  [vc.preparar, vc.recta_alto_campo, vc.volumen_cm3, vc.factor_desmagnetizante],
+                  [vc.preparar, vc.corregir_deriva, vc.deriva_temporal, vc.recta_alto_campo, vc.volumen_cm3,
+                   vc.factor_desmagnetizante],
                   lambda fig: _dibujar_correcciones(fig, c)))
 
     pasos.append((
@@ -124,15 +134,14 @@ def pasos_vsm(nombre: str, med: vc.Medicion, mu: vc.Muestra, c: vc.Curvas, p: di
         f"En la pastilla, Hci no cambia con la corrección: en M = 0 el campo interno es igual al aplicado.",
         [vc.interseccion, vc.parametros], lambda fig: vc.dibujar_intersecciones(fig, c, aj)))
 
-    ms_t = (f" Ms teórica = {n(mu.ms_teorica)} emu/g: M(Hmáx)/Ms teórica = {n(p['m_rel'])}."
-            if mu.ms_teorica else " Sin Ms teórica para comparar.")
     pasos.append((
         "M a campo máximo y Mr/M(Hmáx)",
         f"M(Hmáx) = (M en el punto de campo más alto − M en el más bajo)/2 = {n(p['m_max'])} {u}, con "
-        f"Hmáx = {n(p['h_max'], 0)} Oe. Es lo que hasta ahora se usa como Ms: no está extrapolada.{ms_t}\n\n"
-        f"Mr/M(Hmáx) = {n(p['mr_mmax'])}. Referencias de Stoner–Wohlfarth (partículas monodominio, sin "
-        f"interacción, ejes al azar): 0,5 si la anisotropía es uniaxial; ≈ 0,83 cúbica con K₁ > 0; "
-        f"≈ 0,87 cúbica con K₁ < 0. Más: acoplamiento entre granos o textura. Menos: interacciones, "
+        f"Hmáx = {n(p['h_max'], 0)} Oe. Es lo que hasta ahora se usa como Ms: no está extrapolada.\n\n"
+        f"Mr/M(Hmáx) = {n(p['mr_mmax'])}.\n\n"
+        f"Nota: valores de referencia de Stoner–Wohlfarth (partículas "
+        f"monodominio, sin interacción, ejes al azar): 0,5 si la anisotropía es uniaxial; ≈ 0,83 cúbica con "
+        f"K₁ > 0; ≈ 0,87 cúbica con K₁ < 0. Más: acoplamiento entre granos o textura. Menos: interacciones, "
         f"partículas multidominio o superparamagnéticas. Si el ciclo no satura, M(Hmáx) < Ms y el "
         f"cociente sale más alto.",
         [vc.m_hmax], None))
@@ -140,7 +149,7 @@ def pasos_vsm(nombre: str, med: vc.Medicion, mu: vc.Muestra, c: vc.Curvas, p: di
     pasos.append((
         "Campo de irreversibilidad",
         metodo_pestana("irr", c, p, aj),
-        [vc.irreversibilidad, vc.campo_irreversibilidad], lambda fig: vc.dibujar_irreversibilidad(fig, c, p, aj)))
+        [vc.irreversibilidad, vc.campo_apartamiento], lambda fig: vc.dibujar_irreversibilidad(fig, c, p, aj)))
 
     pasos.append((
         "Qué tan abrupta es la inversión en Hc (S*)",
@@ -207,8 +216,10 @@ def pasos_vsm(nombre: str, med: vc.Medicion, mu: vc.Muestra, c: vc.Curvas, p: di
         f"(curve_fit):\nModelo A: M = Ms (1 − b/H²) + χ H.\nModelo B: M = Ms (1 − a/H − b/H²) + χ H.\n\n"
         + "\n".join(filas) +
         "\n\nDe b sale el campo de anisotropía de un policristal con ejes al azar: HA = √(15 b) uniaxial, "
-        "√(52,5 b) cúbico. Es una anisotropía efectiva (incluye tensiones, forma, interacciones): para "
-        "comparar muestras, no como K absoluta. b < 0 o errores grandes: el ajuste no es confiable.",
+        "√(52,5 b) cúbico.\n\n"
+        "Nota: es una anisotropía efectiva (incluye tensiones, forma, "
+        "interacciones): sirve para comparar muestras, no como K absoluta. Con b < 0 o errores grandes, el "
+        "ajuste no es confiable.",
         [vc.ley_aproximacion], lambda fig: vc.dibujar_ley(fig, c, aj)))
 
     if c.B is not None:
@@ -220,16 +231,6 @@ def pasos_vsm(nombre: str, med: vc.Medicion, mu: vc.Muestra, c: vc.Curvas, p: di
             f"≈ 7,96 kJ/m³). El rectángulo pintado es el del máximo.",
             [vc.producto_energia], lambda fig: _dibujar_bh(fig, c)))
 
-    filas = vc.comparar_con_equipo(med, aj)
-    if filas:
-        tabla = "\n".join(f"  {a}: propio {n(b, 5)}, equipo {n(e, 5)}, diferencia {n(d, 2)} %"
-                          for a, b, e, d in filas)
-        pasos.append((
-            "Control: comparación con los resultados del equipo",
-            "Los mismos cálculos sobre el momento en emu, sin correcciones (como los hace el equipo), "
-            "contra el bloque Results del .dat:\n\n" + tabla +
-            "\n\nInitialSlope del equipo es la pendiente entre los dos primeros puntos (por eso se compara "
-            "con «pendiente_2»).", [vc.comparar_con_equipo], None))
     return pasos
 
 
@@ -276,31 +277,51 @@ def metodo_pestana(clave: str, c: vc.Curvas, p: dict, aj: vc.Ajustes) -> str:
             f"Gráfico: ○ puntos medidos con H > 0; × puntos con H < 0, dados vuelta. Abajo, un panel por "
             f"modelo con el residuo M_[medido] − M_[modelo], punto a punto.\n\n"
             f"Qué es cada término:\n"
-            f"  M_[s]: magnetización de saturación (el límite de M cuando H → ∞, sin el término χH).\n"
-            f"  b (Oe^[2]): término de la anisotropía magnetocristalina. Para un policristal con los ejes fáciles "
+            f"  M_[s], magnetización de saturación (el límite de M cuando H → ∞, sin el término χH).\n"
+            f"  b (Oe^[2]), coeficiente de anisotropía: término de la anisotropía magnetocristalina. Para un policristal con los ejes fáciles "
             f"orientados al azar, b = H_[A]^[2]/15 (anisotropía uniaxial) o b = 2H_[A]^[2]/105 (cúbica), con "
             f"H_[A] = 2K/M_[s] el campo de anisotropía. De ahí H_[A] = √(15 b) y √(52,5 b).\n"
-            f"  a (Oe): término de inhomogeneidades (defectos, inclusiones no magnéticas, tensiones "
+            f"  a (Oe), coeficiente de inhomogeneidad: término de inhomogeneidades (defectos, inclusiones no magnéticas, tensiones "
             f"locales). El modelo A lo supone nulo.\n"
-            f"  χ: susceptibilidad de alto campo, lineal en H (aumento de la magnetización dentro de los "
+            f"  χ, susceptibilidad de alto campo: término lineal en H (aumento de la magnetización dentro de los "
             f"dominios ya alineados y cualquier aporte para- o diamagnético).\n\n"
             f"Funciones: vsm_core.m_hmax, vsm_core.recta_alto_campo, vsm_core.ley_aproximacion.")
         return texto
     if clave == "irr":
         ir = vc.irreversibilidad(c, aj, p["m_max"])
+        m = abs(p["m_max"])
+        z0, z1 = (f"{x * 100:g}" for x in vc.ZONA_APERTURA)
         texto = (
-            f"Las dos ramas se interpolan en una misma grilla de campo y se calcula ΔM = M_[desc] − M_[asc]. "
-            f"H_[irr]^[+] y H_[irr]^[−]: el |H| más alto, en cada sentido, donde ΔM supera el umbral. "
-            f"H_[irr] = (H_[irr]^[+] − H_[irr]^[−])/2 = {n(p['h_irr'], 0)} Oe.\n\n")
-        if aj.criterio_irr == "ruido":
+            f"Las dos ramas se interpolan en una misma grilla de campo y se calcula ΔM = M_[desc] − M_[asc].\n\n"
+            f"Apertura del ciclo: ΔM medio entre el {z0} y el {z1} % del campo máximo, de cada lado: "
+            f"{n(100 * ir.apertura[0] / m)} % de M(H_[máx]) cerca de +H_[máx] y {n(100 * ir.apertura[1] / m)} % "
+            f"cerca de −H_[máx]. Un ciclo es simétrico ante (H, M) → (−H, −M): la apertura de los dos lados "
+            f"es la misma. Una deriva en el tiempo abre más el lado de +H_[máx], donde están el primer y el "
+            f"último punto del ciclo.")
+        texto += (f" Se restó una deriva de {n(c.deriva)} {u} (paso «Normalización y correcciones»).\n\n"
+                  if c.deriva is not None else " Sin corrección de deriva.\n\n")
+        texto += (f"H_[irr]^[+] y H_[irr]^[−]: el |H| más alto, en cada sentido, donde las ramas todavía se separan "
+                  f"según el criterio. H_[irr] = (H_[irr]^[+] − H_[irr]^[−])/2 = {n(p['h_irr'], 0)} Oe.\n\n")
+        if aj.criterio_irr == "alto":
             texto += (
-                f"Umbral proporcional al ruido de ΔM: factor × ruido = {n(aj.k_irr)} × {n(ir.sigma)} = "
-                f"{n(ir.umbral_ruido)} {u}. El ruido de ΔM es la raíz del valor cuadrático medio de ΔM en "
-                f"|H| ≥ {n(ir.h_cerrado, 0)} Oe (zona sombreada), calculada con los puntos de la grilla.\n")
+                f"Criterio: ΔM constante respecto de su valor en campo alto. Valor de campo alto de cada lado = "
+                f"mediana de ΔM en los últimos {n(aj.ventana_irr_alto, 0)} Oe (zona sombreada): "
+                f"{n(ir.referencia[0])} {u} del lado + y {n(ir.referencia[1])} {u} del lado −. H_[irr]^[±] = el |H| "
+                f"más alto donde ΔM se aparta de ese valor más de {n(aj.tol_irr_alto)} % de M(H_[máx]) = "
+                f"{n(ir.tolerancia_alto)} {u} (líneas de trazos). No depende de que ΔM llegue a 0 en el campo "
+                f"máximo. Si ΔM no se mantiene dentro de la tolerancia al menos en esa zona, no está definido.\n")
         else:
-            texto += (f"Umbral proporcional a M(H_[máx]): {n(aj.umbral_irr)} % de {n(p['m_max'], 4)} {u} = "
-                      f"{n(ir.umbral_relativo)} {u}.\n")
-        return texto + "\nFunciones: vsm_core.irreversibilidad, vsm_core.campo_irreversibilidad."
+            texto += (
+                f"Criterio: pendientes de las dos ramas iguales. dM/dH de cada rama con el suavizado "
+                f"Savitzky–Golay (ventana {aj.ventana_sg} puntos, grado {aj.orden_sg}; el mismo de la sección dM/dH), "
+                f"sin las puntas del ciclo (|H| > {n(vc.EXTREMOS * 100, 0)} % del máximo), interpoladas en una "
+                f"grilla común. H_[irr]^[±] = el |H| más alto donde (dM/dH)_[desc] − (dM/dH)_[asc] supera, en valor "
+                f"absoluto, {n(aj.tol_irr_pendiente)} % del máximo de |dM/dH| = {n(ir.tolerancia_pendiente)} {u}/Oe. "
+                f"No depende de que ΔM llegue a 0 en el campo máximo.\n")
+        texto += ("\nDependencia del límite: en Resultados, H_[irr] calculado otra vez con el mismo criterio y "
+                  "su tolerancia a la mitad y al doble.\n")
+        return texto + ("\nFunciones: vsm_core.irreversibilidad, "
+                        "vsm_core.campo_apartamiento, vsm_core.derivada, vsm_core.h_irr_con_limite.")
     if clave == "area":
         return (
             "Total: área del polígono cerrado por la rama descendente y la ascendente (fórmula del "

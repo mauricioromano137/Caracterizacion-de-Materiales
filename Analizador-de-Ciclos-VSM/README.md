@@ -23,42 +23,71 @@ Doble clic en `Abrir_VSM.bat`. La primera vez uv instala las librerías en
    - **Masa (mg)**: la ingresa el usuario (el archivo del equipo no la trae). Sin masa, M queda en emu.
    - **Pastilla**: diámetro y espesor (mm) y dirección del campo: **Out of plane (OP)**, perpendicular a
      las caras; **In plane (IP)**, paralelo a las caras.
-   - **Ms teórica (emu/g)**: para comparar con M(Hmáx), que es lo que hoy se usa como Ms.
    - **Panel**: en qué panel se dibuja (también **Mover al panel** y el clic derecho en la lista).
      **Valor para comparar**: un número tuyo (temperatura del tratamiento, tiempo…) para graficar los
      parámetros contra él.
-   - **Aplicar** (o Enter). **Copiar a todas**: diámetro, espesor y Ms teórica (no la masa).
+   - **Aplicar** (o Enter). En la pastilla, **Copiar a todas**: diámetro y espesor (no la masa).
 4. **Datos de la medición**: Units, Setup y, plegado, el bloque Results del equipo (incluidos SFD1/2/3,
    dH1/2/3 y SStar).
 5. **Sección**: **M(H)** o **dM/dH**. Cada sección tiene sus pestañas:
    - **Ciclos** (o **Derivadas**): todas las muestras, en los paneles elegidos. En la pastilla, la casilla
      **Graficar contra el campo aplicado (sin corregir)**. En dM/dH, la ventana y el grado del suavizado.
+     **Corregir la deriva en el tiempo** (apagada): resta una deriva lineal en el tiempo para que el final
+     del ciclo coincida con el principio; vale para todo el análisis. El diagnóstico (apertura del ciclo en
+     cada punta) está en «Campo de irreversibilidad».
    - Pestañas de indicadores de M(H), de la muestra elegida en la lista: **Mr y Hci** (con S\*, ΔH₃ y
      SFD3), **Alto campo** (M(Hmáx), contribución lineal y ley de aproximación), **Campo de
      irreversibilidad**, **Área del ciclo**,
      **Susceptibilidad inicial** y, en la pastilla, **B(H) y (BH)máx**. Cada una tiene su gráfico, los
      ajustes de su cálculo (se aplican al cambiarlos y valen para todas las muestras de la pestaña), los
-     resultados y el método. **Colores…**: color de cada curva del gráfico de esa pestaña.
+     resultados y el método.
+   - Todas las pestañas tienen la misma barra, arriba del gráfico, y cada botón actúa solo sobre esa
+     pestaña (el aspecto de una no cambia el de otra; todas empiezan con los mismos valores):
+     - **Aspecto…**: letras, marcas, marco, intervalo entre marcas, títulos de los ejes, leyenda,
+       relación alto/ancho y tamaño de la imagen guardada. En «Ciclos», además, líneas, símbolos,
+       estilo de cada rama y filas y columnas de paneles; en los indicadores, el color de cada elemento.
+     - **Anotaciones…**: texto, flechas, rectángulos, elipses y líneas.
+     - **Guardar gráfico…**: PNG con lo que se ve (con zoom, esa zona) y tabla optativa debajo: en
+       «Ciclos», los parámetros elegidos de todas las muestras; en un indicador, sus resultados.
+   - El gráfico se ve con el tamaño de la imagen guardada; **Escala de visualización** elige cómo se
+     muestra en pantalla.
    - Rueda: zoom en los dos ejes. Ctrl + rueda: solo vertical. Mayús + rueda: solo horizontal.
      Arrastrar: mover. Doble clic: vista completa de ese panel.
-6. **Gráfico**: **Aspecto…** (letras, líneas, símbolos, estilo de cada rama, filas y columnas de paneles,
-   ejes comunes, intervalo entre marcas, relación alto/ancho, tamaño de la imagen guardada),
-   **Anotaciones…** y **Guardar gráfico…** (con tabla de parámetros optativa).
-7. **Resultados**:
+6. **Resultados**:
    - **¿Cómo se hizo?**: cada paso con los valores de la muestra elegida, su gráfico y links al código.
    - **Exportar (carpeta)…**: `parametros.csv`, los datos corregidos de cada muestra, el gráfico y
      `metodologia.txt`.
-8. **Comparar muestras**: tabla con todos los parámetros de todas las muestras abiertas. Elegí el eje
-   horizontal (orden de las muestras, tu valor propio u otro parámetro) y uno o más parámetros
-   verticales (uno por panel). **Exportar tabla (CSV)…**.
-9. **Guardar análisis** (Ctrl+S): un `.anavsm` con todo (incluidas copias de los archivos medidos), para
-    retomarlo con **Abrir análisis…**.
+7. **Otras comparaciones**: tabla con todos los parámetros de todas las muestras abiertas y un gráfico que
+   se actualiza al elegir:
+   - **Eje horizontal**: orden de las muestras, el **Valor para comparar** de cada muestra (su nombre, que
+     es el título del eje, se escribe en **Nombre del valor para comparar**) u otro parámetro.
+   - **Eje vertical**: uno o más parámetros (Ctrl + clic), uno por panel. Polvo y pastilla son series
+     distintas (colores).
+   - **Dos parámetros por panel**: el segundo va en el eje vertical derecho.
+   - **Barras de error de H_irr**: entre H_irr con la tolerancia al doble y a la mitad.
+   - **Segundo eje horizontal (arriba)**: título y conversión x' = a·x + b (por ejemplo K = °C + 273,15).
+   - La misma barra que las otras pestañas: **Aspecto…**, **Anotaciones…**, **Guardar gráfico…**.
+     **Guardar datos del gráfico (CSV)…**: lo graficado. **Guardar tabla completa (CSV)…**: todo.
+8. **Guardar análisis** (Ctrl+S): una carpeta de análisis con el `.anavsm` (todo lo cargado, incluidas
+    copias de los archivos medidos, para retomarlo con **Abrir análisis…**) y una carpeta por muestra, con
+    el nombre del archivo medido:
+    - `parametros.csv`: los parámetros de Ciclos y los resultados de cada pestaña de indicador.
+    - `ciclo.csv`: cada punto con su tramo, H aplicado, H usado, M corregida y B (pastilla).
+    - `dMdH_descendente.csv`, `dMdH_ascendente.csv`: dM/dH cruda y suavizada.
+    - `irreversibilidad_deltaM.csv`, `irreversibilidad_pendientes.csv`: ΔM(H) y la diferencia de pendientes.
+    - `alto_campo_modelo_A.csv`, `alto_campo_modelo_B.csv`: puntos ajustados, modelo y residuo.
+    - `metodologia.txt`: el «¿Cómo se hizo?» de la muestra y de cada pestaña.
+    - `metadatos.txt`: lo que trae el archivo medido además de la curva (Units, Setup y los Results del
+      equipo), una línea «clave = valor» por dato.
+
+    Los `.csv` van con coma como separador y punto decimal (Origin, Python). Las carpetas de las muestras
+    se vuelven a escribir en cada guardado.
 
 ## Qué calcula
 
 | Parámetro | Polvo | Pastilla |
 |---|---|---|
-| M a campo máximo, M(Hmáx), y M(Hmáx)/Ms teórica | ✓ | ✓ |
+| M a campo máximo, M(Hmáx) | ✓ | ✓ |
 | Mr, Hci (M = 0), Mr/M(Hmáx), corrimientos del ciclo | ✓ | ✓ |
 | Campo de irreversibilidad | ✓ | ✓ |
 | S\*, dH3/SFD3, pendiente en Hci | ✓ | ✓ |
@@ -68,7 +97,9 @@ Doble clic en `Abrir_VSM.bat`. La primera vez uv instala las librerías en
 | Ley de aproximación a la saturación (dos modelos) | ✓ | ✓ |
 | Factor desmagnetizante, campo interno, B, Hc (B = 0), (BH)máx, densidad | — | ✓ |
 
-## Control contra el equipo (10 archivos de prueba, sin correcciones)
+## Control hecho contra el equipo al programarlo (10 archivos de prueba, sin correcciones)
+
+El programa ya no hace esta comparación: los resultados del equipo quedan en `metadatos.txt` de cada muestra.
 
 Coinciden en menos de 0,5 % (casi siempre menos de 0,2 %): Hci, Mr, M(Hmáx), Mr/M(Hmáx), dH3, área
 total y por cuadrante. InitialSlope: exacto (es la pendiente entre los dos primeros puntos). SlopeAtHc

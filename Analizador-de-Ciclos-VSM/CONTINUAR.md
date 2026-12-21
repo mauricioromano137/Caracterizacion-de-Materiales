@@ -42,36 +42,36 @@ Programa propio para analizar ciclos de histéresis M(H) medidos en el VSM Lake 
 
 ## Cómo está la ventana hoy
 
-- Inicio: botones Polvo / Pastilla (cada uno abre su pestaña). Pestaña «Comparar muestras» (falta
-  rediseñarla).
+- Inicio: botones Polvo / Pastilla (cada uno abre su pestaña). Pestaña «Otras comparaciones» (rediseñada
+  el 21/12: gráfico que se actualiza solo, barra de gráfico común, eje derecho, eje de arriba, barras de H_irr).
 - Izquierda, con divisores que se arrastran: lista de archivos (muestra el **nombre del archivo**; la
   etiqueta es solo para el gráfico), ▲ ▼ Quitar, «Mover al panel», datos de la muestra (masa la pone el
   usuario; pastilla: diámetro, espesor, dirección «Out of plane (OP)» / «In plane (IP)»), metadatos del
   archivo con unidades.
-- Derecha: «Sección» = M(H) o dM/dH; grupo «Gráfico» (Aspecto…, Anotaciones…, Guardar gráfico…);
-  «Resultados» (¿Cómo se hizo?, Exportar). Abajo, tabla de parámetros de todas las muestras.
+- Derecha: «Sección» = M(H) o dM/dH; «Resultados» (¿Cómo se hizo?, Exportar). Abajo, tabla de
+  parámetros de todas las muestras.
+- Cada pestaña de la sección es un `Grafico` (vsm_gui): misma barra arriba (Aspecto…, Anotaciones…,
+  Guardar gráfico…) y abajo (Escala de visualización); cada una con su estilo, anotaciones, colores y
+  tabla, independientes; todas empiezan con `vc.Estilo()`.
 - Sección M(H), pestañas:
   - **Ciclos**: todas las muestras en paneles (filas/columnas, ejes comunes, aspecto WYSIWYG en cm).
   - **Mr y Hci** (con S*, ΔH₃, SFD3), **Alto campo** (M(Hmáx), resta lineal optativa, ley de
     aproximación: Modelo A y B), **Campo de irreversibilidad**, **Área del ciclo**, **Susceptibilidad
     inicial**, y en pastilla **B(H) y (BH)máx**.
-  - Cada pestaña de indicador: gráfico de la muestra elegida (zoom con rueda, arrastrar, doble clic),
-    «Colores…» (color de cada curva, se guarda en el `.anavsm`), ajustes de su cálculo (se aplican al
-    cambiarlos, valen para todas las muestras), resultados y método con subíndices.
+  - Cada pestaña de indicador: gráfico de la muestra elegida a tamaño real (colores en su Aspecto…),
+    ajustes de su cálculo (se aplican al cambiarlos, valen para todas las muestras), resultados y
+    método con subíndices.
 - Sección dM/dH: solo las derivadas con ventana y grado de Savitzky–Golay (la sección se arma después).
-- Guardar análisis: `.anavsm` con todo (incluye copias de los archivos medidos).
+- Guardar análisis: carpeta del análisis con el `.anavsm` (todo, incluye copias de los archivos medidos)
+  y una carpeta por muestra con parametros.csv, curvas en .csv, metodologia.txt y metadatos.txt.
 
 ## Decisiones pendientes y próximos pasos (en orden)
 
-1. **Aspecto en todas las pestañas** (decidido 18/12): «Aspecto…», «Anotaciones…» y «Guardar gráfico…»
-   tienen que actuar sobre la pestaña que está a la vista; el objetivo de las pestañas es también
-   **descargar** esos gráficos. Todos los gráficos comparten **el mismo aspecto general por defecto**
-   (misma estructura: letra, marcos, marcas, tamaño en cm, ppp), y cada uno tiene sus detalles propios.
-   Hoy esos botones actúan solo sobre «Ciclos». Plan sugerido: que las funciones `dibujar_*` de las
-   pestañas reciban el `Estilo` común (letra, ancho del marco, marcas, tamaño) y agregar a cada pestaña
-   su «Guardar gráfico…» con el mismo tamaño/ppp; consultar con el usuario si cada pestaña puede
-   sobrescribir el aspecto común.
-2. **H_irr y el ciclo que no cierra**. En las 10 copias de prueba ΔM = M_desc − M_asc queda abierto en
+1. ~~Aspecto en todas las pestañas~~: hecho el 21/12 (revisión 7 en REVISION.md). Falta que el
+   usuario lo pruebe.
+2. **H_irr y el ciclo que no cierra** — hecho el 21/12 (revisión 8): corrección de deriva optativa,
+   apertura del ciclo como diagnóstico, criterios «ΔM constante respecto de su valor en campo alto» y
+   «Pendientes de las dos ramas iguales». Lo que sigue queda como antecedente. En las 10 copias de prueba ΔM = M_desc − M_asc queda abierto en
    +Hmáx (0,3–1,9 % de M; una con signo negativo). Los dos puntos de +Hmáx son el primero y el último
    del ciclo (los más separados en el tiempo); en −Hmáx las ramas comparten el vértice. El usuario dice
    que pasa en todas sus muestras y no cree que sea del material.
@@ -95,13 +95,17 @@ Programa propio para analizar ciclos de histéresis M(H) medidos en el VSM Lake 
      tiene un script viejo. Y la pregunta de antes: restar o no el corrimiento al calcular el ruido de ΔM.
    - Criterios que ya están: umbral proporcional a M(Hmáx) (1 %) o al ruido de ΔM (3 × raíz del valor
      cuadrático medio de ΔM en |H| ≥ 80 % de Hmáx).
-3. «Ms teórica»: explicar por qué es una entrada (valor de referencia de bibliografía para comparar con
+3. ~~«Ms teórica»~~: se sacó el 21/12. ~~Comparar con el equipo~~: se sacó; quedan los metadatos en
+   metadatos.txt. Quedan dos criterios de H_irr (revisión 8). Lo de abajo de este punto es antecedente.
+   «Ms teórica»: explicar por qué es una entrada (valor de referencia de bibliografía para comparar con
    M(Hmáx); no sale de la medición). Opciones: renombrar «Ms de referencia (bibliografía)», sacarla, o
    calcularla de la composición. Decide el usuario.
 4. ¿Sacar también el paso «Comparar con el equipo» de «¿Cómo se hizo?»? (el botón ya se sacó).
 5. Después de M(H): sección dM/dH (indicadores de la derivada, M(H) al lado de dM/dH), segunda
-   derivada, M(T); guardar imágenes por sección o combinando secciones; rediseño de «Comparar
-   muestras»; «Valor para comparar»; doble eje vertical/horizontal (para gráficos de parámetros);
+   derivada, M(T); guardar imágenes por sección o combinando secciones; ~~rediseño de «Comparar
+   muestras»; doble eje vertical/horizontal~~ (hecho: «Otras comparaciones»); secciones propias para
+   otras curvas, al menos M(T) y B contra M, con los archivos ya cargados (preparar el terreno para
+   medidas en función de la temperatura);
    lentitud (~0,5 s por redibujo).
 
 ## Pruebas
@@ -112,5 +116,4 @@ copias de datos (nunca sobre los originales). La última corrida pasó sin error
 
 ## Git
 
-Al 18/12/2026 toda la carpeta `Analizador-de-Ciclos-VSM/` está **sin commitear**. Para retomar en otra
-computadora hay que commitear y subir a GitHub (solo si el usuario lo pide).
+Al 21/12/2026 todo está commiteado en `main`, pero **no subido** a GitHub (subir solo si el usuario lo pide).

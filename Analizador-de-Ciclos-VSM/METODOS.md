@@ -7,11 +7,11 @@ cada función. Con los números de una muestra concreta, lo mismo está en **¿C
 | Paso | Método | Función | Parámetro |
 |---|---|---|---|
 | [Lectura](#1-lectura) | texto del `.dat` (o `.txt`) | `leer_dat`, `tramos` | — |
-| [Normalización](#2-normalización-y-correcciones) | m/masa o m/V; recta de alto campo | `preparar` | H de corte = 5000 Oe |
+| [Normalización](#2-normalización-y-correcciones) | m/masa o m/V; deriva en el tiempo; recta de alto campo | `preparar` | H de corte = 5000 Oe; deriva: apagada |
 | [Pastilla](#3-pastilla-campo-interno-b-hc-y-bhmáx) | factor desmagnetizante del cilindro | `factor_desmagnetizante` | — |
 | [Mr y Hci](#4-mr-y-hci) | recta local en cada intersección | `interseccion` | 6 puntos |
 | [M(Hmáx)](#5-ma-campo-máximo) | punto de campo máximo | `m_hmax` | — |
-| [Irreversibilidad](#6-campo-de-irreversibilidad) | diferencia entre ramas | `irreversibilidad` | umbral = 1 % de M(Hmáx) o 3 × ruido de ΔM |
+| [Irreversibilidad](#6-campo-de-irreversibilidad) | diferencia entre ramas | `irreversibilidad` | 0,5 % de M(Hmáx) y 200 Oe; 1 % del máximo de \|dM/dH\| |
 | [S\*](#7-s) | pendiente de la recta local | `parametros` | 6 puntos |
 | [dH3 y SFD3](#8-dh3-y-sfd3) | recta local en ±Mr/2 | `parametros` | 6 puntos |
 | [dM/dH](#9-dmdh) | diferencias centradas + Savitzky–Golay | `derivada` | 11 puntos, grado 2 |
@@ -53,7 +53,12 @@ La masa no está en el archivo (`Mass` vacío): la ingresa el usuario.
 ## 2. Normalización y correcciones
 
 1. Polvo: M = m / masa. Pastilla: M = m / V, con V = π (d/2)² t. Sin masa ni medidas: M = m (emu).
-2. Si se pide, **pendiente de alto campo**: con los puntos |H| ≥ H_corte se ajusta por cuadrados mínimos
+2. Si se pide, **deriva en el tiempo**: δ = M al final del ciclo − M al principio (los dos en +Hmáx,
+   promedio de 5 puntos en cada punta). Con el orden de los puntos como medida del tiempo (barrido a
+   velocidad constante) se resta una recta: M_k → M_k − δ·(k − a)/(c − a), con a = primer punto de la
+   rama descendente y c = último de la ascendente. El final del ciclo queda igual al principio. Cambia M
+   en todos los cálculos; apagada por defecto. Casilla en Ciclos y en «Campo de irreversibilidad».
+3. Si se pide, **pendiente de alto campo**: con los puntos |H| ≥ H_corte se ajusta por cuadrados mínimos
    M = Ms_alto · signo(H) + χ_alto · H (una recta por rama, misma pendiente) y se resta χ_alto · H.
 
 ## 3. Pastilla: campo interno, B, Hc y (BH)máx
@@ -77,19 +82,31 @@ ciclo (con n = 2 es interpolación lineal).
 
 ## 5. M a campo máximo
 
-M(Hmáx) = (M en el punto de H más alto − M en el más bajo)/2. No se extrapola. Si se da una Ms teórica,
-se informa M(Hmáx)/Ms teórica. Mr/M(Hmáx) se compara con Stoner–Wohlfarth (partículas monodominio, sin
-interacción, ejes al azar): 0,5 uniaxial; ≈ 0,83 cúbica K₁ > 0; ≈ 0,87 cúbica K₁ < 0.
+M(Hmáx) = (M en el punto de H más alto − M en el más bajo)/2. No se extrapola.
+En «¿Cómo se hizo?», como «Nota:» aparte del cálculo: Mr/M(Hmáx) de Stoner–Wohlfarth (partículas
+monodominio, sin interacción, ejes al azar): 0,5 uniaxial; ≈ 0,83 cúbica K₁ > 0; ≈ 0,87 cúbica K₁ < 0.
 
 ## 6. Campo de irreversibilidad
 
 Las dos ramas se interpolan en una grilla común de 20001 puntos; ΔM = M_desc − M_asc. H_irr± es el |H| más
-alto, en cada sentido, donde ΔM supera el umbral; H_irr = (H_irr+ − H_irr−)/2. Dos criterios para el umbral
-(se elige uno en la pestaña; ese da el H_irr de la tabla de parámetros):
+alto, en cada sentido, donde las ramas todavía se separan según el criterio; H_irr = (H_irr+ − H_irr−)/2.
+Dos criterios (se elige uno en la pestaña; ese da el H_irr de la tabla de parámetros). Ninguno depende de
+que ΔM llegue a 0 en el campo máximo, y en las 10 copias de prueba casi no cambian con la corrección de deriva:
+- ΔM constante respecto de su valor en campo alto (el predeterminado): valor de campo alto de cada lado = mediana de ΔM en los
+  últimos ventana_irr_alto Oe (200). ΔM se aparta de ese valor más de tol_irr_alto % de M(Hmáx) (0,5 %).
+  No depende de que ΔM llegue a 0 en el campo máximo (no le afecta un corrimiento constante). Si ΔM no se
+  mantiene dentro de la tolerancia al menos en esa ventana, no está definido.
+- Pendientes de las dos ramas iguales: dM/dH de cada rama suavizada (Savitzky–Golay, el mismo ajuste de la
+  sección dM/dH), sin las puntas (|H| > 95 % del máximo), interpoladas en una grilla común de 4001 puntos.
+  |(dM/dH)_desc − (dM/dH)_asc| supera tol_irr_pendiente % del máximo de |dM/dH| (1 %). Tampoco depende de que
+  ΔM llegue a 0. Es sensible a la tolerancia y al suavizado.
 
-- Proporcional a M(Hmáx): umbral_irr % · M(Hmáx) (1 % por defecto).
-- Proporcional al ruido de ΔM: factor × ruido (factor k_irr = 3 por defecto). El ruido de ΔM se calcula
-  como la raíz del valor cuadrático medio de ΔM en |H| ≥ h_cerrado_irr (0 = 80 % del campo máximo).
+Dependencia de la tolerancia: Resultados muestra también H_irr con la tolerancia del criterio elegido a la
+mitad y al doble (`h_irr_con_limite`).
+
+Apertura del ciclo (diagnóstico de deriva): ΔM medio entre el 90 y el 98 % del campo máximo, de cada lado,
+en % de M(Hmáx). Un ciclo es simétrico ante (H, M) → (−H, −M): la apertura de los dos lados es la misma.
+Una deriva en el tiempo abre más el lado de +Hmáx, donde están el primer y el último punto del ciclo.
 
 ## 7. S\*
 
@@ -129,8 +146,11 @@ Con |H| ≥ H_mín (los puntos con H < 0 se dan vuelta), `curve_fit`:
 - Modelo A: M = Ms (1 − b/H²) + χ H.
 - Modelo B: M = Ms (1 − a/H − b/H²) + χ H.
 
-Campo de anisotropía de un policristal con ejes al azar: HA = √(15 b) uniaxial, √(52,5 b) cúbico. Es una
-anisotropía efectiva, para comparar muestras.
+Ms: magnetización de saturación; a (Oe): coeficiente de inhomogeneidad; b (Oe²): coeficiente de anisotropía;
+χ: susceptibilidad de alto campo.
+
+Campo de anisotropía de un policristal con ejes al azar: HA = √(15 b) uniaxial, √(52,5 b) cúbico. «Nota:» en
+«¿Cómo se hizo?»: es una anisotropía efectiva, para comparar muestras.
 
 ## Qué hace cada función
 
@@ -163,8 +183,10 @@ Cálculos del ciclo. Funciones puras, sin ventana.
 | `_rama(c, cual)` | (H, M) de la rama "descendente" o "ascendente". |
 | `_en_grilla(c, puntos)` | Las dos ramas interpoladas en la misma grilla de campo: (H, M_desc, M_asc). |
 | `m_hmax(c)` | (M(Hmáx), Hmáx, Hmín): promedio de \|M\| en el punto de campo más alto y en el más bajo. |
-| `campo_irreversibilidad(H, dM, umbral)` | (H_irr+, H_irr−): el \|H\| más alto, en cada sentido, donde ΔM supera el umbral. |
-| `irreversibilidad(c, aj, m_max)` | ΔM = M_desc − M_asc en una grilla común, ruido de ΔM en campo alto y H_irr con los dos umbrales (proporcional a M(Hmáx) o al ruido). |
+| `deriva_temporal(M, tr)` | M al final del ciclo − M al principio (los dos en +Hmáx), promedio de 5 puntos en cada punta. |
+| `corregir_deriva(M, tr)` | Resta una deriva que crece en línea recta con el orden de los puntos; el final del ciclo queda igual al principio. |
+| `campo_apartamiento(H, y, referencia, tolerancia, h_min)` | (H+, H−): el \|H\| más alto, en cada sentido, donde y se aparta de la referencia de ese lado más que la tolerancia. |
+| `irreversibilidad(c, aj, m_max)` | ΔM = M_desc − M_asc en una grilla común, apertura del ciclo en cada punta y H_irr con los dos criterios. |
 | `areas(c)` | Área encerrada por el ciclo, ∮ H dM, total y por cuadrante (unidad · Oe; emu·Oe = erg). |
 | `susceptibilidad_inicial(c, n)` | (χ_i, M₀, H₀, índices): pendiente de la recta M = M₀' + χ_i · H por los n primeros puntos. |
 | `Derivada` (datos) | dM/dH de una rama. |
@@ -177,7 +199,7 @@ Cálculos del ciclo. Funciones puras, sin ventana.
 | `producto_energia(c)` | Pastilla: (Hc, (BH)máx, H y B del punto) con el campo interno. |
 | `parametros(c, mu, aj)` | Todos los parámetros de una muestra. Clave → valor (nan si no se pudo calcular). |
 | `unidad_de(clave, unidad_M)` | Unidad de un parámetro para una magnetización en `unidad_M`. |
-| `comparar_con_equipo(med, aj)` | [(parámetro, propio, equipo, diferencia %)] en emu y Oe, sin correcciones (como el equipo). |
+| `texto_metadatos(med)` | Lo que trae el archivo medido además de la curva (Units, Setup, Results), como texto «clave = valor», para `metadatos.txt`. |
 | `Estilo` (datos) | Todo lo que se puede cambiar del aspecto de los gráficos. |
 | `Serie` (datos) | Una muestra para dibujar. |
 | `_ejes_bonitos(ax, e)` | Ticks hacia adentro en los cuatro bordes, grosores y relación de aspecto del estilo. |
@@ -186,6 +208,12 @@ Cálculos del ciclo. Funciones puras, sin ventana.
 | `_rectangulo(h, b, color)` | Rectángulo del (BH)máx: de (0, 0) a (H, B). |
 | `tamano_figura(series, e)` | Tamaño en pulgadas de la imagen guardada. |
 | `guardar_figura(ruta, series, vista, e, limites)` | Guarda el gráfico; `limites` = [(xlim, ylim) por panel] para guardar la zona con zoom. |
+| `dibujar_indicador(fig, contenido, e, colores, anotaciones, vista, tabla)` | Gráfico de una pestaña de indicador: `contenido` dibuja las curvas; después se aplican el aspecto del estilo, los colores elegidos, la tabla y las anotaciones. |
+| `tamano_indicador(e, tabla)` | Tamaño en pulgadas del gráfico de un indicador y su tabla. |
+| `_alinear_titulo_comun(fig, ejes)` | Pone el título vertical común de los residuos en la misma vertical que el del panel de arriba. |
+| `elementos(fig)` | Elementos que se pueden recolorear: nombre → color actual. |
+| `nombre_elemento(a)`, `color_de(a)`, `poner_color(a, color)` | Nombre (gid o leyenda), color actual y cambio de color de un elemento del gráfico. |
+| `a_mathtext(texto)` | De la marca de subíndices (x_[abc]) a notación de matplotlib ($x_{abc}$), para la tabla de la imagen. |
 | `_uno(fig, xl, yl)` | Figura con un solo panel, títulos de los ejes y rectas H = 0 y M = 0. |
 | `_lazo(c)` | (H, M) del ciclo: rama descendente y ascendente seguidas. |
 | `dibujar_intersecciones(fig, c, aj)` | Ciclo con los puntos usados en cada ajuste local de Mr y Hci. |
@@ -194,11 +222,19 @@ Cálculos del ciclo. Funciones puras, sin ventana.
 | `dibujar_s_estrella(fig, c, p)` | Rama descendente, la tangente en −Hci y la recta de (0, Mr) a (−Hci, 0). |
 | `dibujar_sfd3(fig, c, p)` | Rama descendente con los campos donde M = +Mr/2 y M = −Mr/2. |
 | `dibujar_area(fig, c, p)` | El ciclo con el área encerrada pintada por cuadrante. |
-| `dibujar_irreversibilidad(fig, c, p, aj)` | ΔM = M_desc − M_asc contra H, con el umbral y los campos de irreversibilidad. |
+| `PuntoComparacion` (datos) | Una muestra en «Otras comparaciones»: serie (pestaña), muestra, unidad de M, x y sus parámetros. |
+| `paneles_comparacion(claves_y, dos_por_panel)` | Qué parámetros van en cada panel: uno por panel o de a dos (el segundo en el eje derecho). |
+| `rango_h_irr(p)` | (mínimo, máximo) de H_irr con la tolerancia a la mitad y al doble (barras de error). |
+| `tabla_comparacion(puntos, claves_y, x_titulo, barras_irr)` | Los datos del gráfico de «Otras comparaciones» como columnas, para un .csv. |
+| `dibujar_comparacion(fig, puntos, claves_y, …)` | Parámetros contra el eje horizontal: una serie por pestaña, eje derecho optativo, segundo eje horizontal x' = a·x + b, barras de H_irr. |
+| `dibujar_irreversibilidad(fig, c, p, aj)` | Arriba, lo que usa el criterio elegido (ΔM con su umbral o banda, o la diferencia de pendientes con su tolerancia); abajo, en escala logarítmica, cuánto se separan las ramas según el criterio y el límite; H_irr− y H_irr+ en los dos. |
+| `_distancia_al_cierre(ax, ir, aj, unidad)` | Panel de abajo: \|ΔM\|, \|ΔM − ΔM_alto\| o \|Δ(dM/dH)\| en escala logarítmica, con el límite del criterio. |
 | `dibujar_chi(fig, c, aj)` | Tramo inicial con la recta de los primeros puntos. |
 | `dibujar_derivada(fig, c, aj)` | dM/dH de las dos ramas, cruda y suavizada, con el pico y su ancho a media altura. |
 | `dibujar_ley(fig, c, aj)` | Puntos de alto campo y los dos ajustes; abajo, los residuos. |
 | `filas_parametros(nombres, ps, unidades)` | Tabla de parámetros: una fila por muestra. |
+| `tablas_muestra(c, p, aj)` | Curvas calculadas de una muestra para la carpeta del análisis: ciclo, dM/dH de cada rama, ΔM, diferencia de pendientes, ley de aproximación (modelo y residuo). |
+| `h_irr_con_limite(c, aj, m_max, factor)` | H_irr con el criterio elegido y su tolerancia (`LIMITE_IRR`) multiplicado por `factor` (0,5 y 2 en Resultados). |
 | `texto_curvas(c)` | Datos corregidos en columnas, separados por tabulación. |
 
 ### `metodologia.py`
@@ -217,7 +253,9 @@ Textos y gráficos de «¿Cómo se hizo?», con los valores de cada muestra.
 
 | Función | Qué hace |
 |---|---|
-| `PestanaIndicador` (vsm_gui) | Pestaña de un indicador: gráfico con zoom, ajustes del cálculo, resultados y método. |
+| `Grafico` (vsm_gui) | Gráfico de una pestaña de la sección (Ciclos y cada indicador): barra Aspecto… / Anotaciones… / Guardar gráfico…, tamaño real con escala de visualización, zoom y anotaciones con el mouse. Cada pestaña tiene el suyo, con su estilo, anotaciones, colores y tabla. |
+| `PestanaIndicador` (vsm_gui) | Pestaña de un indicador: su `Grafico`, ajustes del cálculo, resultados y método. |
+| `VentanaAspecto`, `VentanaAnotaciones`, `VentanaGuardarGrafico` (vsm_gui) | Ventanas de los botones de la barra; actúan sobre el `Grafico` de una sola pestaña. |
 | `valores_indicador(clave, c, p, aj, mu)` (vsm_gui) | Filas (parámetro, valor, unidad) de cada pestaña de indicador. |
 | `metodo_pestana(clave, c, p, aj)` (metodologia) | Texto del método de cada pestaña de indicador, con los valores de la muestra. |
 | `_Paso` (vsm_core) | Marcas cada «Intervalo entre marcas»; si en la vista entran menos de 2 o más de 30, las automáticas. |

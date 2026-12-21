@@ -5,8 +5,8 @@ cálculo: `METODOS.md`. Lo que sigue abierto está al final del README.
 
 > Decidido el 18/12 (cambia lo de abajo): polvo/pastilla los elige el usuario con botones y cada uno abre
 > su pestaña. Paneles libres: todas en uno, una por panel o un número de panel por muestra. Pestaña
-> «Comparar muestras»: parámetros contra el orden, contra otro parámetro o contra un valor propio de cada
-> muestra. Ms: se usa **M(Hmáx)** (hoy, M a 1 T) y se compara con una **Ms teórica** que pone el usuario.
+> «Comparar muestras» (hoy «Otras comparaciones»): parámetros contra el orden, contra otro parámetro o contra un valor propio de cada
+> muestra. Ms: se usa **M(Hmáx)** (hoy, M a 1 T). (La «Ms teórica» se sacó el 21/12.)
 > Densidad teórica del polvo: **no** (difícil de asignar; un polvo prensado no llega): sin (BH)máx en
 > polvo. Nuevo parámetro: **campo de irreversibilidad**.
 

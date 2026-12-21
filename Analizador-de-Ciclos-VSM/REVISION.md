@@ -21,11 +21,11 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
 - [x] **Inicio**: los botones solo dicen Polvo / Pastilla. No enumerar lo que hace cada pestaña.
 - [x] **Metadata**: me gusta. Agregar una columna con la unidad de cada dato.
 - [ ] **Datos de la muestra**: me gusta.
-  - [ ] «Valor para comparar»: no se entiende. Definir nombre y forma.
+  - [x] «Valor para comparar»: se explicó (21/12); al usuario le sirve, queda así.
   - [x] «Restar pendiente de alto campo»: no va ahí. Es un ajuste del cálculo, no un dato de la muestra,
         y nadie debería modificar sus datos sin saber qué hace.
-  - [ ] Campo para la etiqueta de cada muestra en el gráfico (no siempre es el nombre del archivo).
-        Hoy existe «Nombre en la leyenda»: revisar si alcanza.
+  - [x] Campo para la etiqueta de cada muestra en el gráfico (no siempre es el nombre del archivo).
+        Hecho: «Etiqueta en el gráfico».
 - [ ] **Gráficos M(H)**:
   - [x] Ver en pantalla la relación de aspecto real (hoy recién se ve al guardar).
         Ahora la pantalla muestra la imagen guardada achicada; abajo dice el tamaño en cm y la escala.
@@ -42,7 +42,7 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
   - [x] Intervalo entre marcas de cada eje (en «Aspecto…»).
   - [ ] Interfaz algo lenta: cada redibujo tarda ~0,5 s (márgenes + dibujo). Ya no se redibuja en cada
         paso al cambiar el tamaño de la ventana. Revisar si hace falta más.
-  - [ ] Doble eje vertical en un panel (p. ej. Mr y Ms contra T) y doble eje horizontal (p. ej. T en °C
+  - [x] Doble eje vertical en un panel (p. ej. Mr y Ms contra T) y doble eje horizontal (p. ej. T en °C
         y en K). Se usa más al graficar parámetros: todavía no se sabe dónde va.
   - [ ] M(H) y dM/dH en paneles lado a lado. Puede ser lío: quizás un botón en la sección de la derivada.
   - [x] Agregar sobre el gráfico etiquetas, flechas y formas.
@@ -56,21 +56,23 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
         En «Aspecto…»: «Curva inicial», «Rama descendente» y «Rama ascendente», cada una con
         «Usar estilo propio». La vista dM/dH todavía dibuja la rama ascendente discontinua: se ve con la derivada.
 - [ ] **Indicadores** (botones y ventanas):
-  - [ ] Quitar «Abruptez en Hc» y «De +Mr/2 a −Mr/2»: S* y SFD3 pasan a ser datos de M(H) o de la derivada.
-  - [ ] Gráfico estático no editable: no sirve. Guardar una imagen sin etiquetas ni valores no tiene sentido.
-  - [ ] Sin interpretación física. Decir qué se hizo y los valores (p. ej. área total y por cuadrante).
-  - [ ] Mostrar el nombre de la muestra dado en el programa, no el del archivo.
-  - [ ] Revisar si van como botón, ventana desplegable o ventana de trabajo propia.
-- [ ] **Campo de irreversibilidad**: no se charló el método. Definirlo antes de usarlo.
-- [ ] **Comparar con el equipo**: revisar si conviene (archivos sin metadata, cantidades que no se
+  - [x] Quitar «Abruptez en Hc» y «De +Mr/2 a −Mr/2»: S* y SFD3 pasan a ser datos de M(H) o de la derivada.
+  - [x] Gráfico estático no editable: no sirve. Guardar una imagen sin etiquetas ni valores no tiene sentido.
+  - [x] Sin interpretación física. Decir qué se hizo y los valores (p. ej. área total y por cuadrante).
+        Las interpretaciones que quedan (Stoner–Wohlfarth, anisotropía efectiva) van como «Nota: …», aparte
+        del cálculo. Ley de aproximación: a, b y χ con su nombre en Resultados.
+  - [x] Mostrar el nombre de la muestra dado en el programa, no el del archivo.
+  - [x] Revisar si van como botón, ventana desplegable o ventana de trabajo propia. Hecho: pestañas.
+- [x] **Campo de irreversibilidad**: no se charló el método. Definirlo antes de usarlo.
+- [x] **Comparar con el equipo**: revisar si conviene (archivos sin metadata, cantidades que no se
       pueden relacionar). La metadata ya muestra los valores del equipo.
 - [x] **Tabla de parámetros** abajo: me gusta.
 - [x] **Panel izquierdo** para moverse entre muestras: me gusta.
-- [ ] **«Comparar muestras»**: me gusta y tiene potencial.
-  - [ ] Buscar otro nombre.
-  - [ ] Falta dinamismo en el aspecto del gráfico.
-  - [ ] «Valor propio»: poco claro.
-  - [ ] Que el gráfico aparezca al elegir el parámetro en la lista, sin botón «Graficar».
+- [x] **«Comparar muestras»**: me gusta y tiene potencial. Rediseñada el 21/12 (revisión 9).
+  - [x] Buscar otro nombre: «Otras comparaciones».
+  - [x] Falta dinamismo en el aspecto del gráfico: la misma barra que las otras pestañas.
+  - [x] «Valor propio»: poco claro. Ahora «Nombre del valor para comparar», con ayuda.
+  - [x] Que el gráfico aparezca al elegir el parámetro en la lista, sin botón «Graficar».
   - [ ] Revisar qué parámetros y con qué nombres, a medida que se avance.
 - Figuras de ejemplo del usuario (estilos que usa): paneles apilados con eje compartido, eje vertical
   doble (Mr y Ms contra temperatura), barras de error, parámetro contra muestra (A1, A2…), zoom de una
@@ -84,11 +86,11 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
 - [x] La masa no se saca del nombre (su estructura no siempre es la misma): la ingresa el usuario.
       Tampoco la dirección IP/OP: se elige.
 - [ ] **Orden de trabajo**: terminar todo M(H) antes de pasar a la derivada.
-- [ ] **Secciones**: cada tipo de gráfico (M(H), dM/dH, M(T)…) es una sección propia (el selector de
+- [x] **Secciones**: cada tipo de gráfico (M(H), dM/dH, M(T)…) es una sección propia (el selector de
       arriba), con su propia botonera de indicadores. Un indicador de la derivada no va en M(H) si la
       derivada tiene su sección.
 - [ ] **Derivada segunda**: también da información; posible sección propia.
-- [ ] **Indicadores**: en vez de una ventana emergente estática, una ventana paralela y activa donde se
+- [x] **Indicadores**: en vez de una ventana emergente estática, una ventana paralela y activa donde se
       puedan editar los cálculos (p. ej. la susceptibilidad inicial parece sobreestimada con la cantidad
       de puntos usada: poder cambiarla ahí y ver el resultado).
 - [ ] **Guardar imágenes**: cuando cada sección esté lista, definir el guardado: cada sección sola o
@@ -122,7 +124,7 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
 - [x] Ley de aproximación: qué es Ms, a, b y χ.
 - [x] Divisores que se arrastran con el mouse: lista | gráfico, gráfico | tabla de abajo y, en cada pestaña de
       indicador, gráfico | columna derecha y resultados | método. Letra del método más grande.
-- [ ] «Ms teórica» como entrada del usuario: quedó sin resolver (explicar y decidir).
+- [x] «Ms teórica» como entrada del usuario: se sacó (21/12). Si hace falta, se retoma.
 - [x] Campo de irreversibilidad: pestaña con los dos umbrales (% de M(Hmáx) y k·σ, σ medido en la zona de
       campo alto), selector del criterio que va a la tabla, ΔM completo y ampliado.
 - [x] Alto campo: residuos en un panel por ajuste, con título, unidad y rms; datos con H > 0 (○) y con H < 0
@@ -133,25 +135,78 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
       en los textos («ruido de ΔM», que se calcula); un solo gráfico (el zoom lo hace el usuario) con el umbral y
       H_irr± del criterio usado; resultados solo del criterio usado.
 - [x] Colores de cada curva en cada pestaña de indicador («Colores…»), guardados en el análisis.
-- [ ] El ruido de ΔM incluye el corrimiento de ΔM en campo alto (si ΔM no vuelve a 0): decidir si se resta.
+- [x] El ruido de ΔM incluye el corrimiento de ΔM en campo alto (si ΔM no vuelve a 0): decidir si se resta. Ya no hay criterio del ruido.
 
 ## Revisión 5 (18/12/2026)
 
 - [x] Notación matemática: mathtext en los gráficos de las pestañas; subíndices y superíndices reales en
       resultados y método (marca x_[…] / x^[…], `pantalla_como.escribir`; en los .txt queda x_abc).
-- [ ] «Aspecto…», «Anotaciones…» y «Guardar gráfico…» deben valer para cada pestaña de la sección (el objetivo de
-      las pestañas es también descargar esos gráficos). Hoy actúan solo sobre «Ciclos».
-- [ ] H_irr: ΔM no vuelve a 0 en +H_máx en todas las muestras (0,3–1,9 % de M en las copias de prueba; en −H_máx
+- [x] «Aspecto…», «Anotaciones…» y «Guardar gráfico…» deben valer para cada pestaña de la sección (el objetivo de
+      las pestañas es también descargar esos gráficos). Hecho en la revisión 7.
+- [x] H_irr: ΔM no vuelve a 0 en +H_máx en todas las muestras (0,3–1,9 % de M en las copias de prueba; en −H_máx
       las ramas comparten el punto). Los dos puntos de +H_máx son el primero y el último del ciclo: compatible
       con una deriva en el tiempo. Opciones: corrección de deriva (cierre del ciclo) y/o criterio por pendientes.
-- [ ] `pantalla_como.py` cambió (subíndices): copiar a los otros programas que lo comparten.
+- [x] `pantalla_como.py` cambió (subíndices): copiar a los otros programas que lo comparten. Copiado el 21/12.
 
 ## Revisión 6 (18/12/2026)
 
-- [ ] Todos los gráficos de la sección con el mismo aspecto general por defecto (misma estructura), cada uno con
-      sus detalles propios; Aspecto/Anotaciones/Guardar sobre la pestaña a la vista.
-- [ ] Corrección de deriva: no automática. Mostrar un diagnóstico (asimetría ante (H, M) → (−H, −M)) y que el
+- [x] Todos los gráficos de la sección con el mismo aspecto general por defecto (misma estructura), cada uno con
+      sus detalles propios; Aspecto/Anotaciones/Guardar sobre la pestaña a la vista. Hecho en la revisión 7.
+- [x] Corrección de deriva: no automática. Mostrar un diagnóstico (asimetría ante (H, M) → (−H, −M)) y que el
       usuario decida con una casilla.
-- [ ] Criterio de la herramienta del grupo («Hs»: ΔM constante dentro de 0,5 % de M respecto de la mediana de
+- [x] Criterio de la herramienta del grupo («Hs»: ΔM constante dentro de 0,5 % de M respecto de la mediana de
       ΔM en los últimos 200 Oe) como criterio más de H_irr. Detalle en CONTINUAR.md.
 
+## Revisión 7 (21/12/2026)
+
+- [x] Cada pestaña de la sección (Ciclos y cada indicador) tiene su propio «Aspecto…», independiente, con los
+      mismos valores por defecto: cambiar el de Alto campo no cambia el de Ciclos.
+- [x] Misma barra, mismo lugar y misma lógica en todas las pestañas: Aspecto…, Anotaciones…, Guardar gráfico…
+      arriba del gráfico; Escala de visualización y tamaño de la imagen abajo. Cada botón actúa solo sobre su
+      pestaña. El grupo «Gráfico» de la barra superior se quitó.
+- [x] Los colores de los indicadores pasan a «Aspecto…» (se quitó el botón «Colores…»).
+- [x] Indicadores a tamaño real (WYSIWYG) como Ciclos; anotaciones por pestaña; «Guardar gráfico…» por pestaña
+      con el zoom que tenga y tabla optativa = resultados de esa pestaña.
+- [x] Alto campo: título común de los residuos alineado con el de M; sin números encimados en los paneles pegados.
+- [x] `.anavsm`: cada pestaña guarda su gráfico; los análisis anteriores se abren (el aspecto viejo va a Ciclos y
+      los colores a cada indicador).
+
+## Revisión 8 (21/12/2026)
+
+- [x] Alto campo: título de los residuos «M − M_A/B».
+- [x] Corrección de la deriva en el tiempo: casilla (apagada) en Ciclos y en «Campo de irreversibilidad»; vale
+      para todo el análisis. Diagnóstico: apertura del ciclo cerca de +Hmáx y de −Hmáx.
+- [x] Criterio «ΔM constante respecto de su valor en campo alto» (tolerancia 0,5 % de M(Hmáx), zona de 200 Oe).
+- [x] Criterio «Pendientes de las dos ramas iguales» (tolerancia 1 % del máximo de |dM/dH|, suavizado de dM/dH).
+      El notebook Hiir-vs-tetra compara ΔM (% de Ms) con Δ(dM/dH) (% del máximo), solo con H > 0; no se copió igual.
+- [x] «Cálculo» de las pestañas de indicadores: panel con divisor y barra de desplazamiento.
+- [x] «Campo de irreversibilidad»: panel de abajo con la separación de las ramas según el criterio en escala
+      logarítmica y el límite: se ve que desde H_irr queda por debajo hasta el campo máximo.
+- [x] Ejes con la derivada como fracción: $\dfrac{dM}{dH}$ (dM/dH y H_irr por pendientes).
+- [x] Sensibilidad al límite: H_irr con el límite del criterio (umbral, factor o tolerancia) a la mitad y al
+      doble, en Resultados (como la barra de error del notebook).
+- [x] Guardar análisis: carpeta del análisis con el .anavsm y una carpeta por muestra (nombre del archivo) con
+      parametros.csv, las curvas calculadas en .csv (coma, punto decimal) y metodologia.txt.
+- [x] Resolución del equipo como criterio de H_irr: no. El manual 7400 (v2.5) no la da por rango; solo pide
+      ruido RMS < 5 µemu en el rango más bajo al instalar. Las medidas usan el rango de 1 emu.
+- [x] Quedan dos criterios de H_irr: «ΔM constante respecto de su valor en campo alto» (predeterminado) y
+      «Pendientes de las dos ramas iguales». Se sacaron «Proporcional a M(Hmáx)» y «Proporcional al ruido
+      de ΔM»: dependían de la deriva (con el ruido, la corrección empeoraba el resultado). En las 10 copias,
+      los dos que quedan casi no cambian con la corrección; el de pendientes da más alto en las pastillas y
+      se mueve más con la tolerancia. Un análisis guardado con un criterio sacado se abre con el predeterminado.
+- [x] Se sacó la comparación con el equipo de «¿Cómo se hizo?». En su lugar, metadatos.txt en la carpeta de
+      cada muestra (Units, Setup y Results del equipo).
+- [ ] Comparar los dos criterios con otras muestras (lo hace el usuario).
+
+## Revisión 9 (21/12/2026): «Otras comparaciones»
+
+- [x] Nombre: «Otras comparaciones» (más adelante, también curvas entre sí: B contra M, M contra T…).
+- [x] El gráfico se actualiza al elegir; la misma barra que las demás pestañas (Aspecto, Anotaciones, Guardar
+      gráfico); polvo y pastilla como series distintas.
+- [x] Dos parámetros por panel (eje derecho), segundo eje horizontal x' = a·x + b, barras de error de H_irr.
+- [x] Cada variante se guarda en imagen (Guardar gráfico…) y en datos (Guardar datos del gráfico, .csv).
+- [x] «Comentario (no es parte del cálculo)» → «Nota:».
+- [ ] Con nombres de archivo largos, el eje del orden queda apretado: usar «Etiqueta en el gráfico».
+- [ ] Comparar curvas entre sí: cada una como **sección propia** (como M(H) y dM/dH), al menos M(T) y
+      B contra M, armadas con los archivos ya cargados. Dejar el terreno preparado para medidas en función de
+      la temperatura.
