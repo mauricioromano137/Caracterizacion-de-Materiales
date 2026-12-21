@@ -63,9 +63,14 @@ La masa no está en el archivo (`Mass` vacío): la ingresa el usuario.
 
 ## 3. Pastilla: campo interno, B, Hc y (BH)máx
 
+El equipo mide el **campo aplicado**: el campo interno no se midió y el campo desmagnetizante queda por
+estimar. Por eso B, Hc (B = 0), (BH)máx y dB/dH usan el campo aplicado. El campo interno estimado (con el N de
+abajo) solo se usa en los gráficos y cálculos de M(H) de la pastilla.
+
+
 - Factor desmagnetizante del cilindro (aproximación del notebook `PoderMagnetico_02`, **a verificar**):
   α = t/d; N_OP = 1 − α/√(α² + 1); N_IP = (1 − N_OP)/2 (porque N_x + N_y + N_z = 1). Supone M uniforme.
-- Campo interno H_int = H − 4π N M. B = H_int + 4π M.
+- Campo interno estimado H_int = H − 4π N M. B = H + 4π M, con H el campo aplicado (CGS; en SI, B = μ₀(H + M)).
 - Hc: H donde B = 0 (interpolación lineal entre los dos puntos vecinos), promedio de |H| de las ramas.
 - (BH)máx: máximo de −B·H en el 2.º cuadrante de la rama descendente (−Hc ≤ H ≤ 0), con B interpolado en
   2001 puntos. En G·Oe; × 10⁻⁶ = MGOe (1 MGOe ≈ 7,96 kJ/m³).
@@ -212,7 +217,7 @@ Cálculos del ciclo. Funciones puras, sin ventana.
 | `_ley_b(H, ms, a, b, chi)` | Modelo B: M = Ms (1 − a/H − b/H²) + χ H. |
 | `LeyAproximacion` (datos) | Ajuste de la ley de aproximación a la saturación. |
 | `ley_aproximacion(c, h_min, modelo)` | Ajusta M(H) en \|H\| ≥ h_min con el modelo A o B (mínimos cuadrados no lineales, curve_fit). |
-| `producto_energia(c)` | Pastilla: (Hc, (BH)máx, H y B del punto) con el campo interno. |
+| `producto_energia(c)` | Pastilla: (Hc, (BH)máx, H y B del punto) con el campo aplicado (el medido). |
 | `parametros(c, mu, aj)` | Todos los parámetros de una muestra. Clave → valor (nan si no se pudo calcular). |
 | `unidad_de(clave, unidad_M)` | Unidad de un parámetro para una magnetización en `unidad_M`. |
 | `texto_metadatos(med)` | Lo que trae el archivo medido además de la curva (Units, Setup, Results), como texto «clave = valor», para `metadatos.txt`. |
@@ -235,7 +240,9 @@ Cálculos del ciclo. Funciones puras, sin ventana.
 | `_lazo(c)` | (H, M) del ciclo: rama descendente y ascendente seguidas. |
 | `dibujar_intersecciones(fig, c, aj)` | Ciclo con los puntos usados en cada ajuste local de Mr y Hci. |
 | `dibujar_mr_hci(fig, c, p, aj)` | Pestaña Mr y Hci: puntos de cada ajuste local, valores en las intersecciones, tangente en −Hci y M = ±Mr/2. |
-| `dibujar_bh_muestra(fig, c)` | Pestaña B(H) y (BH)máx: B(H) con el campo interno y el rectángulo del (BH)máx. |
+| `dibujar_bh_muestra(fig, c)` | Pestaña B(H) y (BH)máx: B contra el campo aplicado y el rectángulo del (BH)máx. |
+| `imagen_figura(fig, ppp)` | Una figura como imagen (PIL) a la resolución pedida. |
+| `combinar_imagenes(imagenes, filas, columnas, letras, ppp)` | Figura combinada: grilla de filas × columnas; cada columna con el ancho de su imagen más ancha y cada fila con el alto de la más alta; letras (a), (b)… en una franja arriba. |
 | `dibujar_s_estrella(fig, c, p)` | Rama descendente, la tangente en −Hci y la recta de (0, Mr) a (−Hci, 0). |
 | `dibujar_sfd3(fig, c, p)` | Rama descendente con los campos donde M = +Mr/2 y M = −Mr/2. |
 | `dibujar_area(fig, c, p)` | El ciclo con el área encerrada pintada por cuadrante. |

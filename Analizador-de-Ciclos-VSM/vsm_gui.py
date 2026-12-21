@@ -44,7 +44,15 @@ ORDEN = "Muestra (en orden)"  # eje horizontal de «Otras comparaciones»: una m
 ESCALAS = ("Ajustar al ancho", "Ajustar a la ventana", "Tamaño real (100 %)")
 TABLA = ("m_max", "mr", "hci", "mr_mmax", "s_estrella", "sfd3", "pico_dmdh", "area", "chi_i")
 DIRECCIONES = {"OP": "Out of plane (OP)", "IP": "In plane (IP)"}
-SECCIONES = {"mh": "M(H)", "derivada": "dM/dH"}
+SECCIONES = {"mh": "M(H)", "bh": "B(H)", "derivada": "dM/dH"}
+SOLO_PASTILLA_SECCION = {"bh"}  # B necesita el volumen: diámetro y espesor
+# Gráficos de todas las muestras de cada sección: (clave, título, vista de vc.dibujar_paneles, sección,
+# solo pastilla). La vista de «Ciclos» de M(H) cambia a "aplicado" con la casilla del campo aplicado.
+PAGINAS = (("ciclos", "Ciclos", "ciclo", "mh", False),
+           ("ciclos_b", "Ciclos", "bh", "bh", True),
+           ("derivadas", "Derivadas", "derivada", "derivada", False),
+           ("segunda", "d²M/dH²", "segunda", "derivada", False),
+           ("derivadas_b", "Derivadas de B", "dbdh", "derivada", True))
 # Pestañas de indicadores: (clave, título, ajustes del cálculo, solo pastilla). Su sección: SECCION_INDICADOR.
 # Cada ajuste: (campo de vc.Ajustes, rótulo, ayuda, tipo). Tipo: bool (casilla), (mín, máx, paso) (número) u
 # opciones {valor: (rótulo, ayuda, ajustes de esa opción)}: botones de opción, cada uno con sus ajustes debajo.
@@ -103,7 +111,8 @@ INDICADORES = (
             "lognormal": ("Log-normal", "A·exp(−(ln|H| − μ)²/(2σ²)) + c, solo del lado del pico", ())})),
      False),
 )
-SECCION_INDICADOR = {"dmdh": "derivada"}  # sección de cada pestaña de indicador (las demás: M(H))
+INDICADORES = INDICADORES + (("dbdh", "dB/dH", INDICADORES[-1][2], True),)  # mismos ajustes que dM/dH
+SECCION_INDICADOR = {"dmdh": "derivada", "dbdh": "derivada", "bh": "bh"}  # las demás: M(H)
 DIBUJOS_INDICADOR = {
     "mr_hci": lambda fig, c, p, aj: vc.dibujar_mr_hci(fig, c, p, aj),
     "alto_campo": lambda fig, c, p, aj: vc.dibujar_ley(fig, c, aj),
@@ -112,6 +121,7 @@ DIBUJOS_INDICADOR = {
     "chi": lambda fig, c, p, aj: vc.dibujar_chi(fig, c, aj),
     "bh": lambda fig, c, p, aj: vc.dibujar_bh_muestra(fig, c),
     "dmdh": lambda fig, c, p, aj: vc.dibujar_pico_dmdh(fig, c, aj),
+    "dbdh": lambda fig, c, p, aj: vc.dibujar_pico_dmdh(fig, c, aj, "B"),
 }
 TABLA_PASTILLA = ("N", "hc_b", "bhmax")
 SETUP = ("Experiment", "MaxField", "FieldIncrement", "Points", "RampRate", "AverageTime",
@@ -398,12 +408,14 @@ class Pestana(ttk.Frame):
         f1.pack(side=tk.TOP, fill=tk.X)
         g = self._grupo(f1, "Sección")
         self.var_seccion = tk.StringVar(value=SECCIONES["mh"])
-        cb = ttk.Combobox(g, textvariable=self.var_seccion, values=tuple(SECCIONES.values()), state="readonly",
-                          width=10)
+        cb = ttk.Combobox(g, textvariable=self.var_seccion, state="readonly", width=10,
+                          values=tuple(v for k, v in SECCIONES.items()
+                                       if self.modo == "pastilla" or k not in SOLO_PASTILLA_SECCION))
         cb.pack(side=tk.LEFT)
         cb.bind("<<ComboboxSelected>>", lambda e: self.cambiar_seccion())
         g = self._grupo(f1, "Resultados")
-        for texto, orden in (("¿Cómo se hizo?", self.ver_como), ("Exportar (carpeta)…", self.exportar)):
+        for texto, orden in (("¿Cómo se hizo?", self.ver_como), ("Exportar (carpeta)…", self.exportar),
+                             ("Figura combinada…", self.figura_combinada)):
             ttk.Button(g, text=texto, command=orden).pack(side=tk.LEFT, padx=(0, 4))
 
         vertical = self.division_vertical = ttk.PanedWindow(p, orient=tk.VERTICAL)
@@ -431,12 +443,24 @@ class Pestana(ttk.Frame):
         vertical.add(marco, weight=0)
         # Cada pestaña de la sección es un Grafico: misma barra y misma lógica, con su propio aspecto,
         # sus anotaciones y su guardado.
-        pg = self.pagina_ciclos = Grafico(self.nb_sec, self, "Ciclos", "ciclos", ["m_max", "mr", "hci", "mr_mmax"])
-        pg.dibujo, pg.tamano, pg.visible = self._dibujo_ciclos, self._tamano_ciclos, self._ciclos_visible
-        pg.vista, pg.paneles = (lambda: self.vista), self.paneles_en_orden
-        pg.opciones_tabla, pg.tabla = self._opciones_tabla, self._tabla_ciclos
-        pg.nombre_archivo = lambda: f"{self.modo}_{self.vista}"
-        self.nb_sec.add(pg, text="Ciclos")
+        self.paginas: dict[str, Grafico] = {}
+        for clave, titulo, vista, seccion, solo_pastilla in PAGINAS:
+            if solo_pastilla and self.modo != "pastilla":
+                continue
+            pg = Grafico(self.nb_sec, self, titulo, "ciclos", ["m_max", "mr", "hci", "mr_mmax"])
+            pg.clave = clave
+            vista_de = (lambda: self.vista) if clave == "ciclos" else (lambda v=vista: v)
+            pg.dibujo = lambda fig, estilo, anot, tabla, v=vista_de: self._dibujo_pagina(v(), fig, estilo, anot, tabla)
+            pg.tamano = lambda estilo, tabla, v=vista_de: self._tamano_pagina(v(), estilo, tabla)
+            pg.visible = lambda pg=pg: self.nb_sec.select() == str(pg)
+            pg.vista, pg.paneles = vista_de, self.paneles_en_orden
+            pg.opciones_tabla, pg.tabla = self._opciones_tabla, self._tabla_ciclos
+            pg.nombre_archivo = lambda v=vista_de: f"{self.modo}_{v()}"
+            self.nb_sec.add(pg, text=titulo)
+            if seccion != "mh":
+                self.nb_sec.hide(pg)
+            self.paginas[clave] = pg
+        pg = self.pagina_ciclos = self.paginas["ciclos"]
         abajo = pg.extra_abajo
         self.var_deriva = tk.BooleanVar(value=False)
         c = ttk.Checkbutton(abajo, text="Corregir la deriva en el tiempo", variable=self.var_deriva,
@@ -450,7 +474,8 @@ class Pestana(ttk.Frame):
                                                 variable=self.var_aplicado, command=self.cambiar_seccion)
         if self.modo == "pastilla":
             self.casilla_aplicado.pack(side=tk.RIGHT)
-        self.barra_derivada = ttk.Frame(abajo)  # solo en la sección dM/dH
+        self.barra_derivada = ttk.Frame(self.paginas["derivadas"].extra_abajo)
+        self.barra_derivada.pack(side=tk.RIGHT)
         self.vars_derivada = {}
         for campo, rotulo, ayuda in (
                 ("ventana_sg", "Suavizado Savitzky–Golay: ventana (puntos)", "0: sin suavizar."),
@@ -466,9 +491,7 @@ class Pestana(ttk.Frame):
             self.vars_derivada[campo] = var
         self.vars_extras = {}
         for clave, rotulo, ayuda in (
-                ("mh", "M(H) arriba", "Pone arriba de cada panel su M(H), con el mismo eje H."),
-                ("d2", "d²M/dH²", "Agrega la derivada segunda (de la dM/dH suavizada), en línea de puntos, "
-                                  "con su eje a la derecha.")):
+                ("mh", "M(H) arriba", "Pone arriba de cada panel su M(H), con el mismo eje H."),):
             var = tk.BooleanVar(value=False)
             cb = ttk.Checkbutton(self.barra_derivada, text=rotulo, variable=var,
                                  command=lambda: self.dibujar(reiniciar=True))
@@ -487,8 +510,9 @@ class Pestana(ttk.Frame):
         self.nb_sec.bind("<<NotebookTabChanged>>", lambda e: self._cambio_pestana())
 
     def _cambio_pestana(self):
-        if self.nb_sec.select() == str(self.pagina_ciclos):
-            self.pagina_ciclos.dibujar_si_falta()
+        pg = next((g for g in self.paginas.values() if str(g) == self.nb_sec.select()), None)
+        if pg is not None:
+            pg.dibujar_si_falta()
         else:
             self.refrescar_indicador()
 
@@ -517,27 +541,27 @@ class Pestana(ttk.Frame):
         if pi is not None:
             pi.refrescar()
 
+    def seccion(self) -> str:
+        return next(k for k, v in SECCIONES.items() if v == self.var_seccion.get())
+
     def cambiar_seccion(self):
-        """Sección M(H): ciclos (campo interno o aplicado) y pestañas de indicadores. Sección dM/dH:
-        derivadas, con los ajustes del suavizado."""
-        seccion = next(k for k, v in SECCIONES.items() if v == self.var_seccion.get())
+        """Muestra los gráficos (PAGINAS) y las pestañas de indicadores de la sección elegida. En «Ciclos» de
+        M(H), la vista es el campo interno o el aplicado (casilla)."""
+        seccion = self.seccion()
+        self.vista = "aplicado" if self.var_aplicado.get() else "ciclo"
+        visibles = [k for k, _, _, sec, _ in PAGINAS if sec == seccion and k in self.paginas]
+        for clave, pg in self.paginas.items():
+            if clave in visibles:
+                self.nb_sec.add(pg)
+            else:
+                self.nb_sec.hide(pg)
         for clave, pi in self.indicadores.items():
             if SECCION_INDICADOR.get(clave, "mh") == seccion:
                 self.nb_sec.add(pi)
             else:
                 self.nb_sec.hide(pi)
-        if seccion == "derivada":
-            self.vista = "derivada"
-            self.nb_sec.tab(self.pagina_ciclos, text="Derivadas")
-            self.casilla_aplicado.pack_forget()
-            self.barra_derivada.pack(side=tk.RIGHT)
-        else:
-            self.vista = "aplicado" if self.var_aplicado.get() else "ciclo"
-            self.nb_sec.tab(self.pagina_ciclos, text="Ciclos")
-            self.barra_derivada.pack_forget()
-            if self.modo == "pastilla":
-                self.casilla_aplicado.pack(side=tk.RIGHT)
-        self.nb_sec.select(self.pagina_ciclos)
+        if visibles:
+            self.nb_sec.select(self.paginas[visibles[0]])
         self.dibujar(reiniciar=True)
 
     def cambiar_ajuste(self, **cambios):
@@ -610,8 +634,8 @@ class Pestana(ttk.Frame):
         """Renumera los paneles en uso como 1, 2, 3… (mismo orden); las anotaciones siguen a su panel."""
         nuevo = {viejo: k + 1 for k, viejo in enumerate(sorted({it.panel for it in self.items}))}
         self.items = [it._replace(panel=nuevo[it.panel]) for it in self.items]
-        g = self.pagina_ciclos
-        g.anotaciones = [a._replace(panel=nuevo[a.panel]) for a in g.anotaciones if a.panel in nuevo]
+        for g in self.paginas.values():
+            g.anotaciones = [a._replace(panel=nuevo[a.panel]) for a in g.anotaciones if a.panel in nuevo]
 
     def calcular(self, it: Item):
         """(curvas, parámetros) de una muestra; se guardan para no recalcular."""
@@ -750,24 +774,78 @@ class Pestana(ttk.Frame):
     # ------------------------------------------------------------ gráfico
 
     def dibujar(self, reiniciar: bool = False):
-        self.pagina_ciclos.dibujar(reiniciar)
+        """Pide redibujar los gráficos de todas las muestras (cada uno se dibuja cuando está a la vista)."""
+        for g in self.paginas.values():
+            g.dibujar(reiniciar)
 
-    def _ciclos_visible(self) -> bool:
-        return self.nb_sec.select() == str(self.pagina_ciclos)
-
-    def _dibujo_ciclos(self, fig, estilo, anotaciones, tabla):
-        if not self.items:
+    def _dibujo_pagina(self, vista, fig, estilo, anotaciones, tabla, series=None):
+        series = self.series() if series is None else series
+        if not series:
             fig.clear()
             return []
-        return vc.dibujar_paneles(fig, self.series(), self.vista, estilo, anotaciones, tabla, self.extras())
+        return vc.dibujar_paneles(fig, series, vista, estilo, anotaciones, tabla, self.extras())
 
     def extras(self) -> tuple:
-        """Agregados de la vista Derivadas: M(H) arriba ("mh") y d²M/dH² ("d2")."""
+        """Agregados de la vista Derivadas: M(H) arriba ("mh")."""
         return tuple(k for k, var in self.vars_extras.items() if var.get())
 
-    def _tamano_ciclos(self, estilo, tabla):
-        return vc.tamano_figura(self.series() if self.items else [], estilo, tabla,
-                                self.vista == "derivada" and "mh" in self.extras())
+    def figura_combinada(self):
+        if not self.items:
+            messagebox.showinfo("Figura combinada", "Primero abrí mediciones.", parent=self)
+            return
+        VentanaCombinada(self)
+
+    def paneles_combinables(self) -> list[tuple[str, object]]:
+        """Lo que se puede poner en una figura combinada: cada panel de cada gráfico de todas las muestras
+        (con el aspecto, las anotaciones y el zoom de su ventana) y el gráfico de cada pestaña de indicador
+        (muestra elegida). (rótulo, función que dibuja en una Figure nueva y la devuelve)."""
+        def pagina(g, vista_de, sec, titulo):
+            for k, pnum in enumerate(self.paneles_en_orden()):
+                series = [s._replace(panel=1) for s in self.series() if s.panel == pnum]
+                nombres = ", ".join(s.nombre for s in series)
+
+                def fig_panel(g=g, k=k, pnum=pnum, series=series):
+                    e = g.estilo._replace(filas=1, columnas=1)
+                    vista = vista_de()
+                    anot = [a._replace(panel=1) for a in g.anotaciones if a.panel == pnum]
+                    fig = Figure(figsize=self._tamano_pagina(vista, e, None, series))
+                    ejes = self._dibujo_pagina(vista, fig, e, anot, None, series)
+                    lim = g.vista_actual()
+                    if k < len(lim) and lim[k] and ejes:
+                        ejes[0].set_xlim(lim[k][0])
+                        ejes[0].set_ylim(lim[k][1])
+                    return fig
+                yield f"{SECCIONES[sec]} · {titulo} · panel {pnum} ({nombres})", fig_panel
+
+        def indicador(pi):
+            def fig_ind(pi=pi):
+                if pi.actual is None:
+                    pi.refrescar()
+                gr = pi.grafico
+                fig = Figure(figsize=gr.tamano(gr.estilo, None))
+                ejes = gr.dibujo(fig, gr.estilo, gr.anotaciones, None)
+                for ax, lim in zip(ejes, gr.vista_actual()):
+                    if lim:
+                        ax.set_xlim(lim[0])
+                        ax.set_ylim(lim[1])
+                return fig
+            return fig_ind
+
+        opciones = []
+        for clave, titulo, vista, sec, _ in PAGINAS:
+            if clave in self.paginas:
+                g = self.paginas[clave]
+                opciones += list(pagina(g, g.vista, sec, titulo))
+        elegida = self.items[self.elegido if self.elegido is not None else 0].nombre
+        for clave, pi in self.indicadores.items():
+            sec = SECCION_INDICADOR.get(clave, "mh")
+            titulo = next(t for k, t, *_ in INDICADORES if k == clave)
+            opciones.append((f"{SECCIONES[sec]} · {titulo} ({elegida})", indicador(pi)))
+        return opciones
+
+    def _tamano_pagina(self, vista, estilo, tabla, series=None):
+        series = (self.series() if self.items else []) if series is None else series
+        return vc.tamano_figura(series, estilo, tabla, vista == "derivada" and "mh" in self.extras())
 
     def _opciones_tabla(self) -> list[tuple[str, str]]:
         return [(k, n) for k, n, _ in vc.PARAMETROS if self.modo == "pastilla" or k not in vc.SOLO_PASTILLA]
@@ -836,8 +914,8 @@ class Pestana(ttk.Frame):
             textos.append(mt.documento(f"¿Cómo se hizo? — {it.nombre}",
                                        mt.pasos_vsm(it.nombre, it.med, it.muestra, c, p, self.aj)))
         mt.guardar("\n\n".join(textos), carpeta / "metodologia.txt")
-        g = self.pagina_ciclos
-        g.guardar_en(carpeta / f"grafico_{self.vista}.png", g.tabla_elegida())
+        for g in self.paginas.values():
+            g.guardar_en(carpeta / f"grafico_{g.clave}.png", g.tabla_elegida())
         self.app.estado(f"Exportado en {carpeta}")
 
     # --------------------------------------------------------- guardar análisis
@@ -881,8 +959,9 @@ class Pestana(ttk.Frame):
             mt.guardar(vc.texto_metadatos(it.med), destino / "metadatos.txt")
 
     def estado_guardable(self) -> dict:
-        return {"modo": self.modo, "ajustes": self.aj._asdict(), "vista": self.vista, "extras": list(self.extras()),
-                "graficos": {"ciclos": self.pagina_ciclos.estado(),
+        return {"modo": self.modo, "ajustes": self.aj._asdict(), "vista": self.vista, "seccion": self.seccion(),
+                "extras": list(self.extras()),
+                "graficos": {**{k: g.estado() for k, g in self.paginas.items()},
                              **{k: pi.grafico.estado() for k, pi in self.indicadores.items()}},
                 "items": [{"archivo": Path(it.med.ruta).name, "ruta": it.med.ruta,
                            "muestra": it.muestra._asdict(), "nombre": it.nombre, "color": it.color,
@@ -903,13 +982,17 @@ class Pestana(ttk.Frame):
             graficos = {"ciclos": {k: d[k] for k in ("estilo", "anotaciones", "con_tabla", "claves_tabla")
                                    if k in d},
                         **{k: {"colores": col} for k, col in d.get("colores", {}).items()}}
-        self.pagina_ciclos.restaurar(graficos.get("ciclos", {}))
-        g = self.pagina_ciclos
-        g.claves_tabla = [k for k in g.claves_tabla if k in vc.NOMBRES]
+        for k, g in self.paginas.items():
+            # análisis anteriores: un solo gráfico («ciclos») para Ciclos y Derivadas
+            g.restaurar(graficos.get(k, graficos.get("ciclos", {}) if k == "derivadas" else {}))
+            g.claves_tabla = [c for c in g.claves_tabla if c in vc.NOMBRES]
         for k, pi in self.indicadores.items():
             pi.grafico.restaurar(graficos.get(k, {}))
         vista = d.get("vista", "ciclo")
-        self.var_seccion.set(SECCIONES["derivada" if vista == "derivada" else "mh"])
+        seccion = d.get("seccion", "derivada" if vista == "derivada" else "mh")
+        if seccion in SOLO_PASTILLA_SECCION and self.modo != "pastilla":
+            seccion = "mh"
+        self.var_seccion.set(SECCIONES[seccion])
         self.var_aplicado.set(vista == "aplicado")
         for clave, var in self.vars_extras.items():
             var.set(clave in d.get("extras", []))
@@ -998,10 +1081,14 @@ def valores_indicador(clave: str, c: vc.Curvas, p: dict, aj: vc.Ajustes, mu: vc.
         return [("Puntos del ajuste", aj.puntos_chi, ""), ("H_[0] (primer punto)", p["h0"], "Oe"),
                 ("H del último punto usado", ultimo, "Oe"), ("χ_[i]", p["chi_i"], f"{u}/Oe"),
                 ("M_[0] (primer punto)", p["m0"], u), ("M_[0] / M_[r]", p["m0_mr"], "")]
-    if clave == "dmdh":
+    if clave in ("dmdh", "dbdh"):
+        mag = "B" if clave == "dbdh" else "M"
+        if mag == "B" and c.B is None:
+            return [("Faltan el diámetro y el espesor de la pastilla", "", "")]
+        u = "G" if mag == "B" else u
         filas = []
         for cual in ("descendente", "ascendente"):
-            d = vc.derivada(c, cual, aj)
+            d = vc.derivada(c, cual, aj, mag)
             r = {"descendente": "Desc.", "ascendente": "Asc."}[cual]
             filas += [(f"{r}: H del pico", d.pico, "Oe"), (f"{r}: altura del pico", d.altura, f"{u}/Oe"),
                       (f"{r}: ancho a media altura desde 0", d.fwhm, "Oe"),
@@ -1021,7 +1108,7 @@ def valores_indicador(clave: str, c: vc.Curvas, p: dict, aj: vc.Ajustes, mu: vc.
             for cual in ("descendente", "ascendente"):
                 r = {"descendente": "Desc.", "ascendente": "Asc."}[cual]
                 try:
-                    a = vc.ajuste_pico(vc.derivada(c, cual, aj), aj.ajuste_pico)
+                    a = vc.ajuste_pico(vc.derivada(c, cual, aj, mag), aj.ajuste_pico)
                 except (ValueError, RuntimeError) as e:
                     filas.append((f"{r}: ajuste {nombre.lower()}", f"no se pudo ajustar: {e}", ""))
                     continue
@@ -1679,7 +1766,7 @@ class VentanaAspecto(tk.Toplevel):
                 for k in secciones:
                     self._seccion(c, *ASPECTO[k])
             pie = columnas[1]
-            if grafico.pestana.vista == "derivada":
+            if grafico.vista() in ("derivada", "dbdh"):
                 self._columna_derivada()
         else:
             izq, der = ttk.Frame(self, padding=6), ttk.Frame(self, padding=6)
@@ -1693,7 +1780,7 @@ class VentanaAspecto(tk.Toplevel):
             self.marco_colores.pack(fill=tk.X, pady=4)
             self._colores()
             pie = izq
-            if grafico.vista() == "dmdh":
+            if grafico.vista() in ("dmdh", "dbdh"):
                 self._columna_derivada()
         ttk.Label(pie, foreground="#555", text="Campo vacío: valor automático.").pack(anchor=tk.W)
         ttk.Button(pie, text="Restablecer valores predeterminados",
@@ -1801,6 +1888,92 @@ class VentanaAspecto(tk.Toplevel):
 
 
 # ------------------------------------------------------- comparar muestras
+
+
+class VentanaCombinada(tk.Toplevel):
+    """Figura combinada: se eligen paneles de cualquier gráfico o sección (cada uno con el aspecto, las
+    anotaciones y el zoom de su ventana), se ordenan y se reparten en filas × columnas."""
+
+    def __init__(self, pestana: Pestana):
+        super().__init__(pestana)
+        self.pestana = pestana
+        self.title(f"Figura combinada — {MODOS.get(pestana.modo, '')}")
+        self.opciones = dict(pestana.paneles_combinables())
+        cuerpo = ttk.Frame(self, padding=8)
+        cuerpo.pack(fill=tk.BOTH, expand=True)
+        izq, medio, der = ttk.Frame(cuerpo), ttk.Frame(cuerpo, padding=6), ttk.Frame(cuerpo)
+        izq.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        medio.pack(side=tk.LEFT, fill=tk.Y)
+        der.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        ttk.Label(izq, text="Disponibles (doble clic: agregar)").pack(anchor=tk.W)
+        self.disponibles = tk.Listbox(izq, width=60, height=18, selectmode=tk.EXTENDED, exportselection=False)
+        self.disponibles.pack(fill=tk.BOTH, expand=True)
+        for r in self.opciones:
+            self.disponibles.insert(tk.END, r)
+        self.disponibles.bind("<Double-Button-1>", lambda e: self.agregar())
+        ttk.Label(der, text="En la figura, en orden (por filas, de izquierda a derecha)").pack(anchor=tk.W)
+        self.elegidos = tk.Listbox(der, width=60, height=18, exportselection=False)
+        self.elegidos.pack(fill=tk.BOTH, expand=True)
+        self.elegidos.bind("<Double-Button-1>", lambda e: self.quitar())
+        for texto, orden in (("Agregar →", self.agregar), ("← Quitar", self.quitar),
+                             ("Subir", lambda: self.mover(-1)), ("Bajar", lambda: self.mover(1))):
+            ttk.Button(medio, text=texto, command=orden).pack(fill=tk.X, pady=2)
+        abajo = ttk.Frame(self, padding=(8, 0, 8, 8))
+        abajo.pack(fill=tk.X)
+        self.var_filas, self.var_cols, self.var_ppp = tk.StringVar(value="1"), tk.StringVar(value="2"), \
+            tk.StringVar(value="300")
+        for rotulo, var, a, b in (("Filas", self.var_filas, 1, 20), ("Columnas", self.var_cols, 1, 20),
+                                  ("Resolución (ppp)", self.var_ppp, 72, 1200)):
+            ttk.Label(abajo, text=rotulo).pack(side=tk.LEFT, padx=(0, 4))
+            ttk.Spinbox(abajo, textvariable=var, from_=a, to=b, increment=1 if b < 100 else 50,
+                        width=6).pack(side=tk.LEFT, padx=(0, 12))
+        self.var_letras = tk.BooleanVar(value=True)
+        ttk.Checkbutton(abajo, text="Letras (a), (b)…", variable=self.var_letras).pack(side=tk.LEFT)
+        ttk.Button(abajo, text="Guardar…", command=self.guardar).pack(side=tk.RIGHT)
+        ttk.Label(self, foreground="#555", padding=(8, 0, 8, 8), wraplength=900, text=(
+            "Cada panel conserva el aspecto, las anotaciones y el zoom de su ventana (y su tamaño en cm: no se "
+            "estira). Si faltan filas para todos, se agregan. Formatos: .png, .tif o .pdf.")).pack(anchor=tk.W)
+
+    def agregar(self):
+        for i in self.disponibles.curselection():
+            self.elegidos.insert(tk.END, self.disponibles.get(i))
+
+    def quitar(self):
+        for i in reversed(self.elegidos.curselection()):
+            self.elegidos.delete(i)
+
+    def mover(self, paso: int):
+        sel = self.elegidos.curselection()
+        if not sel:
+            return
+        i = sel[0]
+        j = i + paso
+        if 0 <= j < self.elegidos.size():
+            texto = self.elegidos.get(i)
+            self.elegidos.delete(i)
+            self.elegidos.insert(j, texto)
+            self.elegidos.selection_set(j)
+
+    def guardar(self, ruta=None) -> Path | None:
+        rotulos = list(self.elegidos.get(0, tk.END))
+        filas, cols, ppp = _num(self.var_filas.get()), _num(self.var_cols.get()), _num(self.var_ppp.get())
+        if not rotulos or not filas or not cols or not ppp or filas < 1 or cols < 1 or not 30 <= ppp <= 2400:
+            messagebox.showerror("Figura combinada", "Elegí al menos un panel, y filas, columnas y resolución "
+                                                     "válidas.", parent=self)
+            return None
+        if ruta is None:
+            elegida = filedialog.asksaveasfilename(
+                parent=self, title="Guardar figura combinada", defaultextension=".png",
+                initialdir=str(Path(self.pestana.items[0].med.ruta).parent),
+                filetypes=[("PNG", "*.png"), ("TIFF", "*.tif"), ("PDF", "*.pdf")])
+            if not elegida:
+                return None
+            ruta = Path(elegida)
+        imagenes = [vc.imagen_figura(self.opciones[r](), int(ppp)) for r in rotulos]
+        total = vc.combinar_imagenes(imagenes, int(filas), int(cols), self.var_letras.get(), int(ppp))
+        total.save(ruta, dpi=(int(ppp), int(ppp)))
+        self.pestana.app.estado(f"Figura combinada guardada: {ruta}")
+        return Path(ruta)
 
 
 class VentanaGuardarGrafico(tk.Toplevel):

@@ -115,8 +115,9 @@ def pasos_vsm(nombre: str, med: vc.Medicion, mu: vc.Muestra, c: vc.Curvas, p: di
         texto.append(
             f"Factor desmagnetizante del cilindro (aproximación del notebook PoderMagnetico_02; a "
             f"verificar): α = t/d = {n(mu.espesor_mm / mu.diametro_mm)}; N_OP = 1 − α/√(α² + 1); "
-            f"N_IP = (1 − N_OP)/2. Dirección {mu.direccion}: N = {n(c.N)}. Campo interno "
-            f"H_int = H − 4π N M. Inducción B = H_int + 4π M (G).")
+            f"N_IP = (1 − N_OP)/2. Dirección {mu.direccion}: N = {n(c.N)}. Campo interno estimado "
+            f"H_int = H − 4π N M (no medido). Inducción B = H + 4π M (G), con el campo aplicado H, que es "
+            f"el que mide el equipo.")
     texto += [f"Avisos: {' '.join(c.avisos)}"] if c.avisos else []
     pasos.append(("Normalización y correcciones", "\n\n".join(texto),
                   [vc.preparar, vc.corregir_deriva, vc.deriva_temporal, vc.recta_alto_campo, vc.volumen_cm3,
@@ -227,7 +228,7 @@ def pasos_vsm(nombre: str, med: vc.Medicion, mu: vc.Muestra, c: vc.Curvas, p: di
     if c.B is not None:
         pasos.append((
             "Coercitividad Hc y producto de energía (BH)máx",
-            f"Con el campo interno: B = H_int + 4π M. Hc es el campo donde B = 0 (interpolación entre los dos "
+            f"Con el campo aplicado (el medido): B = H + 4π M. Hc es el campo donde B = 0 (interpolación entre los dos "
             f"puntos vecinos; promedio de las dos ramas): {n(p['hc_b'], 1)} Oe. (BH)máx = máximo de −B·H en el "
             f"2.º cuadrante de la rama descendente, con B interpolado: {n(p['bhmax'])} MGOe (1 MGOe = 10⁶ G·Oe "
             f"≈ 7,96 kJ/m³). El rectángulo pintado es el del máximo.",
@@ -341,6 +342,10 @@ def metodo_pestana(clave: str, c: vc.Curvas, p: dict, aj: vc.Ajustes) -> str:
             f"tramo inicial ({rango}). χ_[i] es su pendiente.\n"
             f"M_[0] y H_[0]: el primer punto medido. M_[0]/M_[r] compara ese punto con la remanencia.\n\n"
             f"Funciones: vsm_core.susceptibilidad_inicial.")
+    if clave == "dbdh":
+        return ("dB/dH: lo mismo que en la pestaña dM/dH, con B en lugar de M (B = H + 4πM, en G, contra "
+                "el campo aplicado H; ver «B(H) y (BH)_[máx]»). Mismos ajustes de suavizado, campo máximo, "
+                "prominencia y ajuste del pico.\n\n" + metodo_pestana("dmdh", c, p, aj))
     if clave == "dmdh":
         suav = (f"Suavizado Savitzky–Golay: en cada punto se ajusta un polinomio de grado {aj.orden_sg} a los "
                 f"{aj.ventana_sg + (aj.ventana_sg + 1) % 2} puntos centrados ahí y se toma su valor; equivale a un "
@@ -351,7 +356,7 @@ def metodo_pestana(clave: str, c: vc.Curvas, p: dict, aj: vc.Ajustes) -> str:
             f"de H_[máx] (ahí el campo da la vuelta y dM/dH se dispara) y los que están a menos de un cuarto "
             f"del paso típico del anterior.\n"
             f"dM/dH: diferencias centradas (np.gradient). Gris: de M medida. Azul: de M suavizada. {suav}.\n"
-            f"d^[2]M/dH^[2] (casilla en Derivadas y archivo dMdH_*.csv): diferencias centradas de la "
+            f"d^[2]M/dH^[2] (ventana d^[2]M/dH^[2] y archivo dMdH_*.csv): diferencias centradas de la "
             f"dM/dH suavizada.\n\n"
             f"Pico: máximo de la suavizada.\n"
             f"Ancho desde 0 (rojo): a la altura (pico)/2. Desde el pico se avanza a cada lado hasta el primer "
@@ -379,11 +384,11 @@ def metodo_pestana(clave: str, c: vc.Curvas, p: dict, aj: vc.Ajustes) -> str:
         if c.B is None:
             return "Faltan el diámetro y el espesor de la pastilla (Datos de la muestra elegida)."
         return (
-            f"Factor desmagnetizante del cilindro: N_[OP] = 1 − α/√(α^[2] + 1), α = espesor/diámetro; "
-            f"N_[IP] = (1 − N_[OP])/2. N = {n(c.N)}.\n"
-            f"Campo interno: H_[int] = H − 4πNM. Inducción: B = H_[int] + 4πM (G).\n"
+            f"Inducción: B = H + 4πM (G), con M en emu/cm³ y H el campo aplicado, que es el que mide el "
+            f"equipo (el campo interno no se midió; el campo desmagnetizante queda por estimar). B se grafica "
+            f"contra H aplicado.\n"
             f"H_[c]: H donde B = 0 (interpolación entre los dos puntos vecinos), promedio de las dos ramas.\n"
             f"(BH)_[máx]: máximo de −B·H en el 2.º cuadrante de la rama descendente, con B interpolado en 2001 "
             f"puntos; ×10^[−6] da MGOe.\n\n"
-            f"Funciones: vsm_core.factor_desmagnetizante, vsm_core.preparar, vsm_core.producto_energia.")
+            f"Funciones: vsm_core.preparar, vsm_core.producto_energia.")
     return ""

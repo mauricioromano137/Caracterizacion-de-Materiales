@@ -29,21 +29,24 @@ Doble clic en `Abrir_VSM.bat`. La primera vez uv instala las librerías en
    - **Aplicar** (o Enter). En la pastilla, **Copiar a todas**: diámetro y espesor (no la masa).
 4. **Datos de la medición**: Units, Setup y, plegado, el bloque Results del equipo (incluidos SFD1/2/3,
    dH1/2/3 y SStar).
-5. **Sección**: **M(H)** o **dM/dH**. Cada sección tiene sus pestañas:
-   - **Ciclos** (o **Derivadas**): todas las muestras, en los paneles elegidos. En la pastilla, la casilla
-     **Graficar contra el campo aplicado (sin corregir)**. En dM/dH, la ventana y el grado del suavizado, y
-     las casillas **M(H) arriba** (cada M(H) pegado sobre su dM/dH, mismo eje H) y **d²M/dH²** (derivada
-     segunda, en línea de puntos, con su eje a la derecha).
+5. **Sección**: **M(H)**, **B(H)** (solo pastilla) o **dM/dH**. Cada sección tiene sus pestañas; cada
+   gráfico tiene su propio Aspecto, anotaciones y zoom:
+   - M(H): **Ciclos** (todas las muestras, en los paneles elegidos). En la pastilla, la casilla **Graficar
+     contra el campo aplicado (sin corregir)**.
+   - B(H): **Ciclos** (B = H + 4πM contra el campo aplicado, que es el que mide el equipo) y la pestaña
+     **B(H) y (BH)máx**.
+   - dM/dH: **Derivadas** (con la ventana y el grado del suavizado y la casilla **M(H) arriba**: cada M(H)
+     pegado sobre su dM/dH, mismo eje H), **d²M/dH²** y, en la pastilla, **Derivadas de B** (dB/dH).
      **Corregir la deriva en el tiempo** (apagada): resta una deriva lineal en el tiempo para que el final
      del ciclo coincida con el principio; vale para todo el análisis. El diagnóstico (apertura del ciclo en
      cada punta) está en «Campo de irreversibilidad».
    - Pestañas de indicadores de M(H), de la muestra elegida en la lista: **Mr y Hci** (con S\*, ΔH₃ y
      SFD3), **Alto campo** (M(Hmáx), contribución lineal y ley de aproximación), **Campo de
      irreversibilidad**, **Área del ciclo**,
-     **Susceptibilidad inicial** y, en la pastilla, **B(H) y (BH)máx**. Cada una tiene su gráfico, los
+     **Susceptibilidad inicial**. Cada una tiene su gráfico, los
      ajustes de su cálculo (se aplican al cambiarlos y valen para todas las muestras de la pestaña), los
      resultados y el método.
-   - Pestaña de indicadores de dM/dH: **dM/dH**, con las dos ramas: pico, ancho a media altura medido
+   - Pestañas de indicadores de dM/dH: **dM/dH** y, en la pastilla, **dB/dH** (lo mismo con B), con las dos ramas: pico, ancho a media altura medido
      desde 0 y desde la base del pico (los dos, y cada uno dividido por Hci), cantidad de picos y dónde están.
      Ajustes: suavizado, campo máximo usado y prominencia mínima de un pico. **Ajuste del pico** optativo
      (gaussiana, lorentziana, pseudo-Voigt o log-normal) a la dM/dH de los datos, con sus parámetros ± error
@@ -65,8 +68,12 @@ Doble clic en `Abrir_VSM.bat`. La primera vez uv instala las librerías en
      Arrastrar: mover. Doble clic: vista completa de ese panel.
 6. **Resultados**:
    - **¿Cómo se hizo?**: cada paso con los valores de la muestra elegida, su gráfico y links al código.
-   - **Exportar (carpeta)…**: `parametros.csv`, los datos corregidos de cada muestra, el gráfico y
+   - **Exportar (carpeta)…**: `parametros.csv`, los datos corregidos de cada muestra, los gráficos y
      `metodologia.txt`.
+   - **Figura combinada…**: elegís paneles de cualquier gráfico o sección (por ejemplo
+     Ciclos M(H) panel 1, Ciclos B(H) panel 1, Derivadas panel 1, la pestaña dM/dH), los ordenás y elegís filas ×
+     columnas y resolución. Cada panel conserva el aspecto, las anotaciones y el zoom de su ventana. Letras
+     (a), (b)… optativas. Se guarda en .png, .tif o .pdf.
 7. **Otras comparaciones**: tabla con todos los parámetros de todas las muestras abiertas y un gráfico que
    se actualiza al elegir:
    - **Eje horizontal**: orden de las muestras, el **Valor para comparar** de cada muestra (su nombre, que

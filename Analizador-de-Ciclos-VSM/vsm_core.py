@@ -258,7 +258,8 @@ def preparar(med: Medicion, mu: Muestra, aj: Ajustes = Ajustes()) -> Curvas:
     1. Polvo: M = m / masa (emu/g). Pastilla: M = m / V (emu/cm³). Sin masa o sin medidas: emu.
     2. Si se pide: se resta la deriva en el tiempo (`corregir_deriva`).
     3. Si se pide: se resta la pendiente de alto campo, M → M − χ_alto · H.
-    4. Pastilla: campo interno H_int = H − 4π N M y B = H_int + 4π M.
+    4. Pastilla: campo interno estimado H_int = H − 4π N M (N del cilindro, aproximación) y
+       B = H + 4π M con el campo aplicado H (el que mide el equipo: el campo interno no se midió).
     """
     avisos = []
     H = med.H.astype(float)
@@ -291,7 +292,7 @@ def preparar(med: Medicion, mu: Muestra, aj: Ajustes = Ajustes()) -> Curvas:
     if volumen is not None:
         N = factor_desmagnetizante(mu.diametro_mm, mu.espesor_mm, mu.direccion)
         H_int = H - CUATRO_PI * N * M
-        B = H_int + CUATRO_PI * M
+        B = H + CUATRO_PI * M  # con el campo aplicado (medido); ver docstring
     return Curvas(H_int, H, M, unidad, tr, mu.modo, delta, chi, ms, N, B, volumen, densidad,
                   tuple(avisos))
 
@@ -539,8 +540,8 @@ def _ancho_desde_base(x: np.ndarray, y: np.ndarray, i: int) -> tuple[float, tupl
     return float(y[i] - prom[0]), (float(np.interp(xi[0], k, x)), float(np.interp(xd[0], k, x)))
 
 
-def derivada(c: Curvas, cual: str, aj: Ajustes) -> Derivada:
-    """dM/dH de la rama: diferencias centradas (np.gradient) sobre M cruda y sobre M suavizada.
+def derivada(c: Curvas, cual: str, aj: Ajustes, magnitud: str = "M") -> Derivada:
+    """dM/dH de la rama (con `magnitud` = "B", dB/dH: B contra el campo interno, solo pastilla): diferencias centradas (np.gradient) sobre M cruda y sobre M suavizada.
 
     Suavizado Savitzky–Golay: en cada punto ajusta un polinomio de grado `aj.orden_sg` a los
     `aj.ventana_sg` puntos centrados ahí y toma su valor. Ventana 0 = sin suavizar. La rama se ordena
@@ -551,7 +552,13 @@ def derivada(c: Curvas, cual: str, aj: Ajustes) -> Derivada:
     su base) ≥ `aj.prominencia_picos` % del mayor. d²M/dH²: diferencias centradas de la suavizada.
     """
     ventana, orden = aj.ventana_sg, aj.orden_sg
-    H, M = _rama(c, cual)
+    if magnitud == "B":
+        if c.B is None:
+            raise ValueError("faltan el diámetro y el espesor de la pastilla")
+        s_ = getattr(c.tramos, cual)
+        H, M = c.H_aplicado[s_], c.B[s_]
+    else:
+        H, M = _rama(c, cual)
     o = np.argsort(H)
     H, M = H[o], M[o]
     usar = np.abs(H) <= aj.extremos_dmdh / 100 * np.abs(H).max()
@@ -714,7 +721,7 @@ def ley_aproximacion(c: Curvas, h_min: float, modelo: str) -> LeyAproximacion:
 
 
 def producto_energia(c: Curvas):
-    """Pastilla: (Hc, (BH)máx, H y B del punto) con el campo interno.
+    """Pastilla: (Hc, (BH)máx, H y B del punto) con el campo aplicado (el medido).
 
     Hc: H donde B = 0 (interpolación entre los dos puntos vecinos), promedio de |H| en las dos ramas.
     (BH)máx: máximo de −B·H en el 2.º cuadrante de la rama descendente (−Hc ≤ H ≤ 0), con B
@@ -726,9 +733,9 @@ def producto_energia(c: Curvas):
     hc = []
     for cual in ("descendente", "ascendente"):
         s = getattr(c.tramos, cual)
-        hc.append(abs(interseccion(c.B[s], c.H[s], 2).valor))
+        hc.append(abs(interseccion(c.B[s], c.H_aplicado[s], 2).valor))
     s = c.tramos.descendente
-    H, B = c.H[s], c.B[s]
+    H, B = c.H_aplicado[s], c.B[s]
     o = np.argsort(H)
     h_b0 = interseccion(B, H, 2).valor  # rama descendente: B = 0 en H = −Hc
     if not math.isfinite(h_b0) or h_b0 >= 0:
@@ -1169,8 +1176,9 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
                     extras: tuple = ()) -> list:
     """Dibuja las series en sus paneles (grilla de filas × columnas del estilo). Devuelve los ejes.
 
-    `extras`, solo en la vista "derivada": "mh" pone arriba de cada panel su M(H), pegado y con el mismo
-    eje H; "d2" agrega d²M/dH² (línea de puntos) en un eje vertical a la derecha.
+    Vistas: "ciclo" (M contra H; en pastilla, H interno), "aplicado" (M contra H aplicado), "bh" (B contra
+    H interno), "derivada" (dM/dH), "dbdh" (dB/dH) y "segunda" (d²M/dH², de la dM/dH suavizada).
+    `extras`, solo en "derivada": "mh" pone arriba de cada panel su M(H), pegado y con el mismo eje H.
 
     Con `e.comun_x`, los paneles de cada columna comparten el eje horizontal y van pegados: solo el de
     abajo lleva números y título de ese eje. Con `e.comun_y`, lo mismo por filas con el eje vertical
@@ -1182,7 +1190,6 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
     filas, cols = grilla(len(paneles), e)
     ejes, en = [], {}
     con_mh = vista == "derivada" and "mh" in extras
-    con_d2 = vista == "derivada" and "d2" in extras
     rejilla = fig.add_gridspec(filas, cols) if con_mh else None
     for k, pnum in enumerate(paneles):
         fila, col = divmod(k, cols)
@@ -1202,31 +1209,29 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
             ax = fig.add_subplot(filas, cols, k + 1, **compartir)
         en[(fila, col)] = ax
         _ejes_bonitos(ax, e)
-        ax2 = None
-        if con_d2:
-            ax2 = ax.twinx()
-            ax2._gemelo = True
-            ax2.tick_params(direction="in", labelsize=e.fuente * 0.85, length=e.largo_tick, width=e.ancho_borde)
-            ax.tick_params(right=False)
         unidades = set()
-        segundas = []  # (H, d²M/dH², color): se dibujan al final, con una escala común (10^k)
         for s in (s for s in series if s.panel == pnum):
             c = s.curvas
             unidades.add(c.unidad)
-            if vista == "derivada":
+            if vista in ("derivada", "dbdh"):
+                if vista == "dbdh" and c.B is None:
+                    continue
                 nombre = s.nombre
                 for cual in ("descendente", "ascendente"):
-                    d = derivada(c, cual, s.aj)
+                    d = derivada(c, cual, s.aj, "B" if vista == "dbdh" else "M")
                     for p_, y in (("dat", d.cruda), ("sua", d.suave)):
                         if getattr(e, f"{p_}_ver"):
                             ax.plot(d.H, y, label=nombre, **formato_grupo(e, p_, s.color))
                             nombre = None  # el nombre de la muestra, una sola vez en la leyenda
-                    if ax2 is not None:
-                        segundas.append((d.H, d.segunda, s.color))
                 if ax_m is not None:
                     _ramas(ax_m, c.H, c.M, c.tramos, s.color, e, None)
+            elif vista == "segunda":
+                for cual in ("descendente", "ascendente"):
+                    d = derivada(c, cual, s.aj)
+                    _trazo(ax, d.H, d.segunda, s.color, e, cual,
+                           label=s.nombre if cual == "descendente" else None)
             elif vista == "bh" and c.B is not None:
-                _ramas(ax, c.H, c.B, c.tramos, s.color, e, s.nombre)
+                _ramas(ax, c.H_aplicado, c.B, c.tramos, s.color, e, s.nombre)
                 pe = producto_energia(c)
                 if pe and math.isfinite(pe[1]):
                     ax.add_patch(_rectangulo(pe[2], pe[3], s.color))
@@ -1234,8 +1239,10 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
                 H = c.H_aplicado if vista == "aplicado" else c.H
                 _ramas(ax, H, c.M, c.tramos, s.color, e, s.nombre)
         u = " / ".join(sorted(unidades)) or "emu"
-        tx = {"aplicado": "H aplicado (Oe)"}.get(vista, "H (Oe)" if vista != "bh" else "H interno (Oe)")
-        ty = {"derivada": r"$\dfrac{dM}{dH}$" + f" ({u}/Oe)", "bh": "B (G)"}.get(vista, f"M ({u})")
+        tx = {"aplicado": "H aplicado (Oe)", "bh": "H aplicado (Oe)", "dbdh": "H aplicado (Oe)"}.get(vista, "H (Oe)")
+        ty = {"derivada": r"$\dfrac{dM}{dH}$" + f" ({u}/Oe)", "bh": "B (G)",
+              "dbdh": r"$\dfrac{dB}{dH}$" + " (G/Oe)",
+              "segunda": r"$\dfrac{d^2M}{dH^2}$" + f" ({u}/Oe²)"}.get(vista, f"M ({u})")
         abajo = k + cols >= len(paneles)  # no hay panel debajo
         if e.comun_x and not abajo:
             ax.tick_params(labelbottom=False)
@@ -1252,14 +1259,6 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
             ax.xaxis.set_major_locator(_SinExtremo(ax.xaxis.get_major_locator(), "inferior"))
         if ax_m is not None:
             ax_m.set_ylabel(f"M ({u})", fontsize=e.fuente)
-        if ax2 is not None:
-            # el factor 10^k va en el título del eje (el ×10^k de matplotlib se encima con M(H) de arriba)
-            mayor = max((np.nanmax(np.abs(y)) for _, y, _ in segundas), default=0.0)
-            k = int(np.floor(np.log10(mayor))) if mayor > 0 and np.isfinite(mayor) else 0
-            for x, y, color in segundas:
-                ax2.plot(x, y / 10.0 ** k, ls=":", color=color, lw=e.ancho_linea)
-            escala = f"$10^{{{k}}}$ " if k else ""
-            ax2.set_ylabel(r"$\dfrac{d^2M}{dH^2}$" + f" ({escala}{u}/Oe²), puntos", fontsize=e.fuente)
         if e.ver_ejes_cero:
             for a in (ax, ax_m):
                 if a is not None:
@@ -1317,6 +1316,54 @@ def guardar_figura(ruta, series, vista, e: Estilo, limites=None, anotaciones=(),
             ax.set_ylim(lim[1])
     fig.savefig(ruta, dpi=e.ppp, facecolor="white")
     return Path(ruta)
+
+
+# ------------------------------------------------- figura combinada
+
+def imagen_figura(fig: Figure, ppp: int):
+    """La figura como imagen (PIL), a `ppp` puntos por pulgada, con fondo blanco."""
+    import io
+    from PIL import Image
+    b = io.BytesIO()
+    fig.savefig(b, dpi=ppp, facecolor="white", format="png")
+    b.seek(0)
+    return Image.open(b).convert("RGB")
+
+
+def combinar_imagenes(imagenes: list, filas: int, columnas: int, letras: bool, ppp: int):
+    """Une imágenes en una grilla de filas × columnas (por filas, de izquierda a derecha). Cada columna
+    tiene el ancho de su imagen más ancha y cada fila el alto de la más alta; cada imagen va centrada en
+    su lugar, con su tamaño (no se estira). Con `letras`, (a), (b)… en una franja arriba de cada una."""
+    from PIL import Image, ImageDraw, ImageFont
+    tam = max(int(ppp * 14 / 72), 8)  # 14 pt
+    try:
+        fuente = ImageFont.truetype("arial.ttf", tam)
+    except OSError:
+        fuente = ImageFont.load_default()
+    if letras:  # franja blanca arriba de cada imagen para la letra
+        franja = int(tam * 1.5)
+        con = []
+        for im in imagenes:
+            nueva = Image.new("RGB", (im.width, im.height + franja), "white")
+            nueva.paste(im, (0, franja))
+            con.append(nueva)
+        imagenes = con
+    filas = max(filas, math.ceil(len(imagenes) / max(columnas, 1)))
+    lugar = {k: divmod(k, columnas) for k in range(len(imagenes))}
+    anchos = [max((im.width for k, im in enumerate(imagenes) if lugar[k][1] == c), default=0)
+              for c in range(columnas)]
+    altos = [max((im.height for k, im in enumerate(imagenes) if lugar[k][0] == f), default=0)
+             for f in range(filas)]
+    total = Image.new("RGB", (max(sum(anchos), 1), max(sum(altos), 1)), "white")
+    dibujo = ImageDraw.Draw(total)
+    for k, im in enumerate(imagenes):
+        f, c = lugar[k]
+        x0, y0 = sum(anchos[:c]), sum(altos[:f])
+        total.paste(im, (x0 + (anchos[c] - im.width) // 2, y0 + (altos[f] - im.height) // 2))
+        if letras:
+            dibujo.text((x0 + (anchos[c] - im.width) // 2 + ppp // 12, y0 + (altos[f] - im.height) // 2),
+                        f"({chr(97 + k % 26)})", fill="black", font=fuente)
+    return total
 
 
 # ------------------------------------------------- gráficos de cada indicador
@@ -1566,14 +1613,14 @@ def dibujar_mr_hci(fig: Figure, c: Curvas, p: dict, aj: Ajustes) -> None:
 
 
 def dibujar_bh_muestra(fig: Figure, c: Curvas) -> None:
-    """Pastilla: B(H) con el campo interno y el rectángulo del (BH)máx."""
-    ax = _uno(fig, r"$H_\mathrm{int}$ (Oe)", "$B$ (G)")
+    """Pastilla: B contra el campo aplicado y el rectángulo del (BH)máx."""
+    ax = _uno(fig, "$H$ aplicado (Oe)", "$B$ (G)")
     if c.B is None:
         ax.text(0.5, 0.5, "Faltan el diámetro y el espesor de la pastilla.", ha="center",
                 transform=ax.transAxes)
         return
     s = slice(c.tramos.descendente.start, c.tramos.ascendente.stop)
-    ax.plot(c.H[s], c.B[s], color="#1f77b4", lw=1.2, gid="B(H)")
+    ax.plot(c.H_aplicado[s], c.B[s], color="#1f77b4", lw=1.2, gid="B(H)")
     pe = producto_energia(c)
     if pe and math.isfinite(pe[1]):
         r = _rectangulo(pe[2], pe[3], "#d62728")
@@ -1723,13 +1770,18 @@ def dibujar_derivada(fig: Figure, c: Curvas, aj: Ajustes) -> None:
     ax.legend(frameon=False, fontsize=9)
 
 
-def dibujar_pico_dmdh(fig: Figure, c: Curvas, aj: Ajustes) -> None:
+def dibujar_pico_dmdh(fig: Figure, c: Curvas, aj: Ajustes, magnitud: str = "M") -> None:
     """Pestaña dM/dH: un panel por rama (descendente arriba, ascendente abajo, mismo eje H) con dM/dH
-    cruda y suavizada, el pico, sus dos anchos a media altura (desde 0 y desde la base) y los demás picos."""
+    cruda y suavizada, el pico, sus dos anchos a media altura (desde 0 y desde la base) y los demás picos.
+    Con `magnitud` = "B", lo mismo para dB/dH (pestaña dB/dH, pastilla)."""
     fig.clear()
+    if magnitud == "B" and c.B is None:
+        ax = _uno(fig, "$H$ (Oe)", r"$\dfrac{dB}{dH}$")
+        ax.text(0.5, 0.5, "Faltan el diámetro y el espesor de la pastilla.", ha="center", transform=ax.transAxes)
+        return
     ejes = fig.subplots(2, 1, sharex=True)
     for ax, cual in zip(ejes, ("descendente", "ascendente")):
-        d = derivada(c, cual, aj)
+        d = derivada(c, cual, aj, magnitud)
         ax.tick_params(direction="in", top=True, right=True)
         ax.axhline(0, color="#bbb", lw=0.6, zorder=0, gid="_cero")
         ax.axvline(0, color="#bbb", lw=0.6, zorder=0, gid="_cero")
@@ -1752,9 +1804,10 @@ def dibujar_pico_dmdh(fig: Figure, c: Curvas, aj: Ajustes) -> None:
                         label=f"ajuste: {FUNCIONES_PICO[aj.ajuste_pico].lower()}", gid="Ajuste")
             except (ValueError, RuntimeError):
                 ax.text(0.02, 0.9, "el ajuste no convergió", transform=ax.transAxes, fontsize=8)
-        ax.set_ylabel(r"$\dfrac{dM}{dH}$" + f" ({c.unidad}/Oe)")
+        ax.set_ylabel(r"$\dfrac{dB}{dH}$" + " (G/Oe)" if magnitud == "B"
+                      else r"$\dfrac{dM}{dH}$" + f" ({c.unidad}/Oe)")
         ax.set_title(f"rama {cual}", fontsize=10)
-    ejes[-1].set_xlabel("$H$ (Oe)")
+    ejes[-1].set_xlabel(r"$H$ aplicado (Oe)" if magnitud == "B" else "$H$ (Oe)")
     ejes[0].legend(frameon=False, fontsize=8, loc="upper right")
 
 

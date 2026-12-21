@@ -226,3 +226,16 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
 - [x] Aspecto: dM/dH de los datos y suavizada con estilos propios (mostrar, línea o no, símbolo, color).
 - [x] Ajuste del pico de dM/dH: gaussiana, lorentziana, pseudo-Voigt, log-normal. En las copias: pseudo-Voigt
       (η ≈ 0,9) y lorentziana ajustan mejor (rms ≈ 2–3 % del pico); gaussiana ≈ 4 %; log-normal no sirve acá.
+
+## Revisión 11 (21/12/2026): sección B(H), ventanas propias y figura combinada
+
+- [x] Sección **B(H)** (pastilla): Ciclos de B y la pestaña «B(H) y (BH)máx» (se mudó de M(H)).
+- [x] B = H + 4πM con el **campo aplicado** (el que mide el equipo; el interno no se midió). Hc (B = 0),
+      (BH)máx y dB/dH, también con el campo aplicado. El campo desmagnetizante queda por estimar.
+- [ ] Decidir si M(H) de la pastilla sigue graficándose por defecto contra el campo interno estimado (N del
+      cilindro, aproximación) o contra el aplicado.
+- [x] dM/dH: d²M/dH² en su propia ventana (sin casilla); en la pastilla, «Derivadas de B» y pestaña «dB/dH».
+- [x] Cada gráfico de todas las muestras es una ventana propia, con su aspecto, anotaciones y zoom.
+- [x] **Figura combinada…**: paneles de cualquier ventana o sección, en filas × columnas, con su aspecto.
+- [ ] dB/dH ≈ 1 + 4π dM/dH: el ancho «desde 0» no tiene sentido ahí; usar el ancho desde la base.
+- [ ] M(T): pendiente hasta nuevo aviso.
