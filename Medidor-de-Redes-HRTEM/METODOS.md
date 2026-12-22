@@ -43,7 +43,7 @@ La escala (nm por píxel) se lee del `.dm3`/`.dm4` o del TIFF. Un error en la es
 
 ## 2. Detección de spots
 
-1. La FFT se suaviza apenas y se le resta una copia muy suavizada: así se va el halo del centro. Lo que queda es `s`.
+1. La FFT se suaviza apenas y se le resta una copia muy suavizada: así se elimina el halo del centro. El resultado es `s`.
 2. **Ruido**: `σ = 1,4826 · mediana(|s − mediana(s)|)`. Es la desviación estándar, calculada con medianas para que los
    spots no la agranden; 1,4826 es el factor que las hace equivalentes.
 3. Se buscan máximos, sin contar el centro ni el borde.
@@ -173,7 +173,10 @@ Funciones de cálculo para medir distancias sobre la FFT de una imagen.
 | `dibujar_roi(ax, roi)` | Contorno amarillo que marca la ROI sobre la imagen original. |
 | `guardar_csv(filas, destino)` | Guarda la tabla de resultados en CSV (separador coma, UTF-8). |
 | `figura_resultados(img, roi, fft, lineas, limites_fft, tam_resultados, tam_escala, opacidad)` | Figura de tres paneles: imagen original (ROI marcada), FFT limpia y picos/mediciones (sobre fondo negro, con el mismo zoom que la FFT). |
-| `guardar_resultados(img, roi, fft, lineas, carpeta, limites_fft, tam_resultados, tam_escala, opacidad)` | Crea `carpeta` (no tiene que existir) y guarda ahí la tabla CSV y la figura. |
+| `guardar_resultados(img, roi, fft, lineas, carpeta, limites_fft, tam_resultados, tam_escala, opacidad, hann)` | Crea `carpeta` (no tiene que existir) y guarda ahí la tabla CSV y la figura (`.png` y `.pdf`). |
+| `guardar_figura(fig, ruta, ppp, metadatos)` | Guarda la figura en `.png`, con sus metadatos adentro, y en `.pdf`. |
+| `texto_metadatos(figura, bloques)` | Metadatos de una figura, como texto. |
+| `bloques_medicion(img, roi, lineas, hann)` | La imagen, la ROI y lo medido en cada línea, para los metadatos. |
 
 ### `fft_indexado.py`
 
@@ -229,7 +232,8 @@ Indexado de la FFT con una fase cristalina (.cif). Funciones puras, sin interfaz
 | `recortar_blanco(ruta, margen)` | Imagen (p. ej. exportada de VESTA) sin el borde blanco. |
 | `dibujar_imagen_estructura(ax, fase, sol, ruta)` | Pone en la figura la imagen de la celda hecha con VESTA, con los colores de cada elemento. |
 | `figura_indexado(fase, refl, medidas, sol, imagen, nota, estructura, radio_red)` | Figura final: FFT indexada, tabla, parámetro de red y, si se pide, la celda. |
-| `guardar_indexado(fase, refl, medidas, sol, ruta_imagen, nota, estructura, radio_red, carpeta, metodologia)` | Guarda <imagen>_indexado (.png, .csv y …_metodologia.txt) en `carpeta`, la del análisis. |
+| `bloques_indexado(fase, refl, medidas, sol, imagen, opciones)` | La ficha, los criterios y el plano de cada línea, para los metadatos. |
+| `guardar_indexado(fase, refl, medidas, sol, ruta_imagen, nota, estructura, radio_red, carpeta, metodologia, opciones)` | Guarda <imagen>_indexado (.png, .pdf, .csv y …_metodologia.txt) en `carpeta`, la del análisis. |
 
 ### `metodologia.py`
 

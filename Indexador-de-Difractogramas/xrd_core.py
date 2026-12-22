@@ -1187,17 +1187,25 @@ def acomodar(fig: Figure, e: Estilo) -> None:
     fig.subplots_adjust(left=izq, right=1 - 0.15 / w, top=1 - 0.12 / h, bottom=abajo)
 
 
+CAMPO_PNG = "Description"  # campo de texto del .png donde van los metadatos
+
+
 def guardar_figura(ruta: str | Path, trazas, colores, e: Estilo = Estilo(),
-                   xlim=None, ylim=None) -> Path:
-    """Guarda el gráfico; con xlim/ylim, solo la zona que se está viendo."""
+                   xlim=None, ylim=None, metadatos: str = "", con_pdf: bool = False) -> Path:
+    """Guarda el gráfico; con xlim/ylim, solo la zona que se está viendo. `metadatos`: texto que va adentro del
+    .png. `con_pdf`: guarda también la misma figura en un .pdf vectorial (para LaTeX), con el mismo nombre."""
     fig = Figure(figsize=tamano_figura(trazas, e))
     ejes = dibujar(fig, trazas, colores, e)
     if xlim:
         ejes[0].set_xlim(*xlim)
     if ylim and len(ejes) == 1:
         ejes[0].set_ylim(*ylim)
-    fig.savefig(ruta, dpi=e.ppp, facecolor="white")
-    return Path(ruta)
+    ruta = Path(ruta)
+    png = ruta.suffix.lower() == ".png"
+    fig.savefig(ruta, dpi=e.ppp, facecolor="white", metadata={CAMPO_PNG: metadatos} if png and metadatos else None)
+    if con_pdf:
+        fig.savefig(ruta.with_suffix(".pdf"), facecolor="white")
+    return ruta
 
 
 # ------------------------------------------------------------ guardado
@@ -1246,33 +1254,63 @@ def exportar_xy(m: Medicion, ruta: str | Path) -> Path:
     return ruta
 
 
-def guardar_resultados(t: Traza, colores: dict[str, str], e: Estilo, tolerancia: float, k: float,
-                       carpeta: Path) -> Path:
-    """Crea `carpeta` (no tiene que existir) con la figura, los picos, la metadata y el .xy."""
-    m, picos, fases, ind = t.medicion, t.picos, t.fases, t.indexado
-    if not picos:
-        raise ValueError("Todavía no hay picos para guardar.")
-    carpeta = Path(carpeta)
-    parametros = (("— Análisis —", ""), ("Longitud de onda usada Kα1 (Å)", _coma(m.radiacion.ka1, 5)),
-                  ("Longitud de onda usada Kα2 (Å)", _coma(m.radiacion.ka2, 5)),
-                  ("Origen de la longitud de onda", m.radiacion.origen),
-                  ("Altura mínima de un pico (veces el ruido)", _coma(k, 1)),
-                  ("Método del fondo", m.metodo_fondo), ("Método de los picos", m.metodo_picos),
-                  ("Suavidad del fondo (° 2θ)", _coma(m.suavidad, 1)),
-                  ("Criterios del ajuste" + ("" if m.criterios == Criterios() else " (cambiados)"),
-                   texto_criterios(m.criterios)),
-                  ("Diferencia máxima con la ficha (% en d)", _coma(tolerancia, 2)))
+def filas_metadata(t: Traza, tolerancia: float, k: float) -> tuple[tuple[str, str], ...]:
+    """(dato, valor): lo que trae la medición, los parámetros del análisis y el resultado de cada fase. Sin picos,
+    solo la medición y la longitud de onda."""
+    m = t.medicion
+    onda = (("Longitud de onda usada Kα1 (Å)", _coma(m.radiacion.ka1, 5)),
+            ("Longitud de onda usada Kα2 (Å)", _coma(m.radiacion.ka2, 5)),
+            ("Origen de la longitud de onda", m.radiacion.origen))
+    if not t.picos:
+        return m.datos + onda
+    parametros = (("— Análisis —", ""),) + onda + (
+        ("Altura mínima de un pico (veces el ruido)", _coma(k, 1)),
+        ("Método del fondo", m.metodo_fondo), ("Método de los picos", m.metodo_picos),
+        ("Suavidad del fondo (° 2θ)", _coma(m.suavidad, 1)),
+        ("Criterios del ajuste" + ("" if m.criterios == Criterios() else " (cambiados)"),
+         texto_criterios(m.criterios)),
+        ("Diferencia máxima con la ficha (% en d)", _coma(tolerancia, 2)))
     por_fase = tuple((f"Fase {f.fase.nombre} ({f.fase.ruta.name})",
                       f"{s.explicados} picos; corrimiento {texto_corrimiento(s.corrimiento)}; "
                       f"celda medida: {texto_celda_medida(s.celda) or '—'}; "
                       f"cobertura {100 * s.cobertura:.0f} %"
                       + (f"; faltan {', '.join(s.faltan)}" if s.faltan else "")
                       + (f"; AVISO: {f.fase.aviso}" if f.fase.aviso else ""))
-                     for f, s in zip(fases, ind.resumen))
+                     for f, s in zip(t.fases, t.indexado.resumen))
+    return m.datos + parametros + por_fase
+
+
+def texto_figura(trazas, ks, tolerancia: float) -> str:
+    """Metadatos de una figura: programa, fecha y, de cada difractograma, `filas_metadata` y sus picos.
+    `ks`: altura mínima con que se buscaron los picos de cada uno."""
+    from datetime import datetime
+    partes = ["Programa = Indexador de difractogramas", f"Guardado = {datetime.now():%Y-%m-%d %H:%M}"]
+    for t, k in zip(trazas, ks):
+        partes += ["", f"[Difractograma: {t.nombre}]"]
+        partes += [f"{a} = {b}" if b else a for a, b in filas_metadata(t, tolerancia, k)]
+        if t.picos:
+            partes.append("— Picos: 2θ (°); d (Å); I rel. (%); fase y hkl —")
+            mayor = max(p.area for p in t.picos) or 1.0
+            for i, (p, a) in enumerate(zip(t.picos, t.indexado.asignaciones), 1):
+                f = t.fases[a.fase] if a else None
+                plano = f"{f.fase.nombre} {f.hkl[a.linea]}{' (dudoso)' if a.dudoso else ''}" if f else "sin asignar"
+                partes.append(f"Pico {i} = {_coma(p.dos_theta, 3)}; {_coma(p.d, 4)}; "
+                              f"{_coma(100 * p.area / mayor, 1)}; {plano}")
+    return "\n".join(partes) + "\n"
+
+
+def guardar_resultados(t: Traza, colores: dict[str, str], e: Estilo, tolerancia: float, k: float,
+                       carpeta: Path) -> Path:
+    """Crea `carpeta` (no tiene que existir) con la figura (.png y .pdf), los picos, la metadata y el .xy."""
+    m, picos, fases, ind = t.medicion, t.picos, t.fases, t.indexado
+    if not picos:
+        raise ValueError("Todavía no hay picos para guardar.")
+    carpeta = Path(carpeta)
     carpeta.mkdir(parents=True)
-    guardar_figura(carpeta / f"{m.nombre}_indexado.png", (t,), colores, e)
+    guardar_figura(carpeta / f"{m.nombre}_indexado.png", (t,), colores, e,
+                   metadatos=texto_figura((t,), (k,), tolerancia), con_pdf=True)
     guardar_csv(filas_picos(picos, fases, ind), carpeta / f"{m.nombre}_picos.csv")
-    guardar_csv([{"dato": a, "valor": b} for a, b in m.datos + parametros + por_fase],
+    guardar_csv([{"dato": a, "valor": b} for a, b in filas_metadata(t, tolerancia, k)],
                 carpeta / f"{m.nombre}_metadata.csv")
     exportar_xy(m, carpeta / f"{m.nombre}.xy")
     return carpeta

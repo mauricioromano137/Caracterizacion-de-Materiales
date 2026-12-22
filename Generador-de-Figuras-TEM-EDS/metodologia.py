@@ -48,7 +48,7 @@ def _imagen(img: im.Imagen, est: ec.Estilo) -> str:
         f"Contraste: el {_n(est.contraste_min, 2)} % de píxeles más oscuros va a negro y el "
         f"{_n(100 - est.contraste_max, 2)} % más claro va a blanco. Entre los dos, el gris es proporcional.",
         f"  Negro: {_n(lo)} o menos.   Blanco: {_n(hi)} o más.",
-        "Cambia cómo se ve, no los datos del archivo."])
+        "Los datos del archivo no se modifican."])
 
 
 def _espectro(esp: ec.Espectro, c: ec.Contenido) -> str:
@@ -77,7 +77,7 @@ def _espectro(esp: ec.Espectro, c: ec.Contenido) -> str:
 def _rotulado(solo_visibles: bool) -> str:
     """El criterio general para poner un rótulo."""
     lineas = [
-        "Idea: las energías que emite cada elemento están en tablas (base xraydb). Para cada elemento "
+        "Fundamento: las energías que emite cada elemento están en tablas (base xraydb). Para cada elemento "
         "de la lista, el programa mira si hay un pico en esas energías. No busca elementos: los de la "
         "lista salen del archivo del equipo o los escribe quien arma la figura.",
         "",
@@ -106,7 +106,7 @@ def _rotulado(solo_visibles: bool) -> str:
         "En el dibujo, las L de elementos casi juntas van en un solo rótulo («Fe/Co L»). Si dos "
         "rótulos se pisan, queda el de la línea más fuerte.",
         "",
-        "Cuidado: un pico puede coincidir con la energía de un elemento y ser de otro. El rótulo no "
+        "Nota: un pico puede coincidir con la energía de un elemento y ser de otro. El rótulo no "
         "lo identifica por sí solo."])
 
 
@@ -144,7 +144,7 @@ def _elemento(esp: ec.Espectro, elemento: str, solo_visibles: bool) -> str:
         lineas.append("También superan el fondo: " + ", ".join(otras) + "." if otras else
                       "Ninguna otra de sus líneas supera el fondo.")
     else:
-        lineas.append("Que no haya un pico claro no prueba que el elemento no esté." + (
+        lineas.append("Nota: la ausencia de un pico claro no descarta el elemento." + (
             "" if solo_visibles else " Se rotula igual, porque así está elegido en «Aspecto…»."))
     return "\n".join(lineas + [
         "", "En el gráfico: en azul, la zona del centro; en gris, los costados. Las líneas de puntos "
@@ -184,23 +184,23 @@ def _tabla(cuant: ec.Cuantificacion) -> str:
     return "\n".join([
         f"Archivo: {cuant.ruta.name}." + (f"  Método: {cuant.metodo}." if cuant.metodo else ""),
         "",
-        "Los porcentajes los calculó el programa del equipo (EDAX). Acá solo se copian.",
+        "Los porcentajes los calculó el programa del equipo (EDAX). Se copian sin recalcular.",
         "",
-        "Las dos columnas dicen lo mismo de otra manera:",
+        "Definición de las columnas:",
         "  % atómico: de cada 100 átomos, cuántos son de ese elemento.",
         "  % en peso: de cada 100 gramos, cuántos son de ese elemento.",
         "  % atómico = (% en peso / M) / Σ (% en peso / M) · 100     M: masa atómica; Σ: suma sobre "
         "todos los elementos",
         ""] + [f"  {s}:  {_n(p, 3)} % en peso,  {_n(a, 3)} % atómico" for s, p, a in cuant.filas] + [
         "",
-        "Incluye todo lo que el equipo tuvo en cuenta: también la grilla (Cu) y el carbono, si están "
-        "en la lista."])
+        "Nota: la suma incluye todos los elementos de la tabla; también la grilla (Cu) y el carbono, si "
+        "figuran en ella."])
 
 
 def _relacion(cuant: ec.Cuantificacion, nota: str) -> str:
     """La cuenta de cada relación atómica escrita en los comentarios."""
     valores = {f[0]: f[2] for f in cuant.filas}
-    lineas = ["Compara solo algunos elementos, dejando afuera a los demás (la grilla, por ejemplo).",
+    lineas = ["Proporción entre los elementos elegidos, sin contar los demás.",
               "", "  parte de cada uno = 100 · % atómico / suma de los % atómicos elegidos", ""]
     for elementos in _relaciones(cuant, nota):
         total = sum(valores[s] for s in elementos)

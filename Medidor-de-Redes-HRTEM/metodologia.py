@@ -55,7 +55,7 @@ def _fft(estado: dict) -> str:
     paso = (f"{_n(px, 3)} {ur}" if cols == filas
             else f"{_n(px, 3)} {ur} (horizontal) y {_n(py, 3)} {ur} (vertical)")
     return "\n".join([
-        "Idea: planos separados una distancia d son un patrón que se repite. La transformada de "
+        "Fundamento: planos separados una distancia d son un patrón que se repite. La transformada de "
         "Fourier (FFT) convierte cada patrón en un par de spots, a una distancia 1/d del centro "
         "y en la dirección perpendicular a los planos.",
         "",
@@ -78,12 +78,12 @@ def _deteccion(estado: dict, senal: fc.Senal | None, umbral: float, minimo_clic:
     roi = estado["roi"]
     n = min(roi.fila1 - roi.fila0, roi.col1 - roi.col0)
     lineas = [
-        "Idea: un spot es un máximo que se destaca del ruido de la FFT.",
+        "Fundamento: un spot es un máximo que se destaca del ruido de la FFT.",
         "",
         "Cálculo:",
         f"  1. La FFT se suaviza apenas ({_n(max(1.0, n / 1400), 2)} píxeles) y se le resta una "
-        f"copia muy suavizada ({_n(max(4.0, n / 130), 2)} píxeles): así se va el halo del centro.",
-        "     A lo que queda lo llamamos s.",
+        f"copia muy suavizada ({_n(max(4.0, n / 130), 2)} píxeles): así se elimina el halo del centro.",
+        "     El resultado es s.",
         "  2. Se mide el ruido, σ (sigma): la desviación estándar de s, o sea, cuánto sube y baja "
         "por azar donde no hay spots." + (f" Acá, σ = {_n(senal.sigma, 3)}." if senal else ""),
         "     σ = 1,4826 · mediana(|s − mediana(s)|)",
@@ -179,7 +179,7 @@ def _N(refl: fi.Reflexiones, a: fi.Asignacion) -> float:
 def _ficha(fase: fi.Fase, refl: fi.Reflexiones, prohibidas: bool, fracciones: bool) -> str:
     """Cómo se calcularon los planos de la ficha."""
     lineas = [
-        "Idea: con la celda y los átomos del .cif se calcula qué planos existen, a qué "
+        "Fundamento: con la celda y los átomos del .cif se calcula qué planos existen, a qué "
         "distancia están y cuáles pueden dar un spot.",
         "",
         f"Ficha: {fase.ruta.name} ({fase.nombre}, {fase.formula}, {fase.grupo})",
@@ -214,7 +214,7 @@ def _busqueda(medidas: list[fi.Medida], soluciones: list[fi.Solucion], sol: fi.S
     iguales = [s for s in soluciones if s is not sol and s.explicadas == sol.explicadas]
     mejores = [s for s in soluciones if s.explicadas > sol.explicadas]
     lineas = [
-        "Idea: todos los spots de una FFT vienen de planos que contienen la dirección en la que "
+        "Fundamento: todos los spots de una FFT vienen de planos que contienen la dirección en la que "
         "se mira, el eje de zona [uvw]. Se busca el eje que explique a la vez las distancias y "
         "los ángulos medidos.",
         "",
@@ -238,7 +238,7 @@ def _busqueda(medidas: list[fi.Medida], soluciones: list[fi.Solucion], sol: fi.S
         f"Error medio: {_n(sol.err_d, 2)} % en d y {_n(sol.err_ang, 2)}° en ángulo.",
     ]
     if mejores:
-        lineas.append("Atención: hay ejes que indexan más líneas: "
+        lineas.append("Nota: hay ejes que indexan más líneas: "
                       + ", ".join(fi.texto_uvw(s.uvw) for s in mejores[:5]) + ".")
     if iguales:
         mas = f" y {len(iguales) - 5} más" if len(iguales) > 5 else ""
@@ -307,7 +307,7 @@ def _parametro(refl: fi.Reflexiones, medidas: list[fi.Medida], sol: fi.Solucion,
     """Cómo se calculó el parámetro de red."""
     usados = [(i, 10 / m.r, a) for i, (m, a) in enumerate(zip(medidas, sol.asignaciones), 1)
               if a is not None]
-    lineas = ["Idea: cada d medida, con su (hkl), dice cuánto mide la celda. De la ficha se usan "
+    lineas = ["Fundamento: cada d medida, con su (hkl), dice cuánto mide la celda. De la ficha se usan "
               "solo los (hkl) y la simetría, no su parámetro de red.", ""]
     if len(parametros) == 1:  # cúbica
         lineas += ["Red cúbica:  a = d · √N,  con N = h² + k² + l²", ""]

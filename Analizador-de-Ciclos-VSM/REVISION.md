@@ -20,13 +20,13 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
 
 - [x] **Inicio**: los botones solo dicen Polvo / Pastilla. No enumerar lo que hace cada pestaña.
 - [x] **Metadata**: me gusta. Agregar una columna con la unidad de cada dato.
-- [ ] **Datos de la muestra**: me gusta.
+- [x] **Datos de la muestra**: me gusta.
   - [x] «Valor para comparar»: se explicó (21/12); al usuario le sirve, queda así.
   - [x] «Restar pendiente de alto campo»: no va ahí. Es un ajuste del cálculo, no un dato de la muestra,
         y nadie debería modificar sus datos sin saber qué hace.
   - [x] Campo para la etiqueta de cada muestra en el gráfico (no siempre es el nombre del archivo).
         Hecho: «Etiqueta en el gráfico».
-- [ ] **Gráficos M(H)**:
+- [x] **Gráficos M(H)**:
   - [x] Ver en pantalla la relación de aspecto real (hoy recién se ve al guardar).
         Ahora la pantalla muestra la imagen guardada achicada; abajo dice el tamaño en cm y la escala.
   - [x] Elegir libremente qué muestras van en cada panel (p. ej. 4 muestras: 2 en un panel y 2 en otro).
@@ -55,7 +55,7 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
   - [x] Controlar color, símbolo y grosor de línea por tramo (inicial, bajada, subida).
         En «Aspecto…»: «Curva inicial», «Rama descendente» y «Rama ascendente», cada una con
         «Usar estilo propio». La vista dM/dH todavía dibuja la rama ascendente discontinua: se ve con la derivada.
-- [ ] **Indicadores** (botones y ventanas):
+- [x] **Indicadores** (botones y ventanas):
   - [x] Quitar «Abruptez en Hc» y «De +Mr/2 a −Mr/2»: S* y SFD3 pasan a ser datos de M(H) o de la derivada.
   - [x] Gráfico estático no editable: no sirve. Guardar una imagen sin etiquetas ni valores no tiene sentido.
   - [x] Sin interpretación física. Decir qué se hizo y los valores (p. ej. área total y por cuadrante).
@@ -93,8 +93,8 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
 - [x] **Indicadores**: en vez de una ventana emergente estática, una ventana paralela y activa donde se
       puedan editar los cálculos (p. ej. la susceptibilidad inicial parece sobreestimada con la cantidad
       de puntos usada: poder cambiarla ahí y ver el resultado).
-- [ ] **Guardar imágenes**: cuando cada sección esté lista, definir el guardado: cada sección sola o
-      combinando secciones, en general comparando las mismas muestras.
+- [x] **Guardar imágenes**: cuando cada sección esté lista, definir el guardado: cada sección sola o
+      combinando secciones, en general comparando las mismas muestras. Hecho: «Guardar gráfico…» y la figura combinada.
 
 ## Revisión 3 (18/12/2026)
 
@@ -230,12 +230,38 @@ después las derivadas, después M(T), etc. Marcar cada punto al resolverlo.
 ## Revisión 11 (21/12/2026): sección B(H), ventanas propias y figura combinada
 
 - [x] Sección **B(H)** (pastilla): Ciclos de B y la pestaña «B(H) y (BH)máx» (se mudó de M(H)).
-- [x] B = H + 4πM con el **campo aplicado** (el que mide el equipo; el interno no se midió). Hc (B = 0),
-      (BH)máx y dB/dH, también con el campo aplicado. El campo desmagnetizante queda por estimar.
-- [ ] Decidir si M(H) de la pastilla sigue graficándose por defecto contra el campo interno estimado (N del
-      cilindro, aproximación) o contra el aplicado.
+- [x] B = H + 4πM con el **campo aplicado**. Hc (B = 0), (BH)máx y dB/dH, igual.
+- [x] M(H) y todo lo que sale de ahí, siempre con el campo aplicado, también en la pastilla. Se quitó la casilla.
+- [ ] Campo desmagnetizante: estimación aparte, más adelante.
 - [x] dM/dH: d²M/dH² en su propia ventana (sin casilla); en la pastilla, «Derivadas de B» y pestaña «dB/dH».
 - [x] Cada gráfico de todas las muestras es una ventana propia, con su aspecto, anotaciones y zoom.
 - [x] **Figura combinada…**: paneles de cualquier ventana o sección, en filas × columnas, con su aspecto.
-- [ ] dB/dH ≈ 1 + 4π dM/dH: el ancho «desde 0» no tiene sentido ahí; usar el ancho desde la base.
+- [x] dB/dH = 1 + 4π dM/dH: solo el ancho desde la base (revisión 12).
 - [ ] M(T): pendiente hasta nuevo aviso.
+
+## Revisión 12 (22/12/2026): diagnóstico, punto por punto
+
+- [x] 1. dM/dH suavizada: se suavizan H y M (antes solo M). Cambian el pico, los anchos, d²M/dH², dB/dH y H_irr por
+      pendientes. En un ciclo de derivada conocida, el error baja de 0,45 a 0,02 % sin ruido de M y de 1,89 a 1,83 %
+      con ruido alto.
+- [x] 2. dB/dH: los picos se cuentan con el % de la altura sobre la base, y se quitó el ancho desde 0.
+- [x] Aspecto…: rango de los ejes (mínimo y máximo de cada uno), en todas las ventanas.
+- [x] 3. B(H) y dB/dH de una pastilla sin diámetro o espesor: no se dibuja y el panel lo indica.
+- [x] 4. Figura combinada: cada indicador se ofrece para cada muestra y se dibuja la del rótulo.
+- [x] Aspecto… de los indicadores: casilla «Mostrar el nombre de la muestra».
+- [x] 5. El color de la dM/dH (o dB/dH) de los datos y de la suavizada se elige solo en su grupo de Aspecto.
+- [x] 6 y 14. Se sacó «Exportar (carpeta)…»: «Guardar análisis», «Guardar tabla completa (CSV)…» y «Guardar gráfico…»
+      guardan lo mismo.
+- [x] 7. Cambiar de sección o marcar «Mostrar M(H)» mantiene el zoom de cada ventana.
+- [x] 8. ¿Cómo se hizo?: lo que no es el cálculo va solo como «Nota: …» (área, S*, SFD3, χᵢ).
+- [x] 9. Textos: solo lo que es (sin «no se sabe», «no depende de», «sin corrección»…).
+- [x] 10. Símbolos: con subíndices en ¿Cómo se hizo?; en palabras en pestañas, casillas y encabezados; M_r, H_ci… en los .csv.
+- [x] 11. S*: «Cuadratura de la coercitividad»; ΔH₃: «Ancho entre M = +Mᵣ/2 y −Mᵣ/2»; «Área del ciclo».
+- [x] 12. Carpeta de cada muestra: dB/dH y la función ajustada al pico, por rama.
+- [x] 13. Suavizado en Derivadas, d²M/dH² y Derivadas de B; casillas «Mostrar M(H)» y «Mostrar B(H)», una por ventana.
+- [x] 15. Barras de error de H_irr: desde H_irr a cada valor calculado; flecha del lado que no se pudo calcular.
+- [x] 16. Documentación al día: README, METODOS (verificación y tabla de funciones), PLAN y archivos generales.
+- [x] Extraer metadatos: pasó a un programa propio, Extractor-de-Metadatos.
+- [x] 17. PDF de la figura combinada: se sacó (era una imagen); se guarda en .png o .tif.
+- [x] Metadatos dentro de los .png guardados; se leen con Extractor-de-Metadatos.
+- [x] «Guardar gráfico…» guarda también un .pdf vectorial, para LaTeX.

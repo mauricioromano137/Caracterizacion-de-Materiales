@@ -296,7 +296,7 @@ class VentanaIndexado(tk.Toplevel):
                                         self.ruta_imagen, self.var_nota.get().strip(),
                                         self.estructura, self._radio(), carpeta,
                                         mt.documento(f"Cómo se indexó {self.ruta_imagen.name}",
-                                                     self._pasos(sol)))
+                                                     self._pasos(sol)), self.busqueda[1:])
         except Exception as e:  # noqa: BLE001
             messagebox.showerror("Error al guardar", str(e), parent=self)
             return

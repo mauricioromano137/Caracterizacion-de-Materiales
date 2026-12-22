@@ -105,11 +105,15 @@ set UV_PROJECT_ENVIRONMENT=%LOCALAPPDATA%\uv-envs\medidor-de-redes-hrtem
    `_1`, `_2`, `_3`… Contiene:
    - `<imagen>_mediciones.csv`: una fila por línea (color, espesor, extremos, diámetro,
      radio, d y ángulo).
-   - `<imagen>_FFT.png`: tres paneles, igual que en la ventana: la imagen original con su barra de
+   - `<imagen>_FFT.png` y `<imagen>_FFT.pdf` (para LaTeX: textos y líneas vectoriales, y las imágenes a 300 ppp):
+     tres paneles, igual que en la ventana: la imagen original con su barra de
      escala y la ROI marcada; la FFT limpia; y el panel "Picos y mediciones" (fondo
      negro, mismo zoom que la FFT) con los picos pintados, las líneas, sus medidas en
      el mismo color y las barras de escala.
    - `<imagen>_metodologia.txt`: qué se hizo y cómo (ver abajo).
+
+   Los `.png` llevan adentro sus metadatos: la imagen y su escala, la ROI y las mediciones; el del indexado, la
+   fase, los criterios, el eje de zona, los planos y el parámetro de red.
 
 ## ¿Cómo se hizo?
 
@@ -206,7 +210,7 @@ en nm y al menos dos líneas no paralelas.
    zona encontrado, con los planos de la tabla) en lugar del dibujo propio.
    «Usar dibujo propio» vuelve al dibujo automático.
 6. **Nota para la figura**: texto libre que va al pie (Enter para actualizar).
-7. **Guardar**: `<imagen>_indexado.png`, `.csv` y `_metodologia.txt`, en la misma carpeta que las mediciones
+7. **Guardar**: `<imagen>_indexado.png`, `.pdf`, `.csv` y `_metodologia.txt`, en la misma carpeta que las mediciones
    indexadas (si no estaban guardadas, las guarda también). Otro indexado de las mismas
    mediciones se agrega ahí como `_indexado_1`, `_2`…
 

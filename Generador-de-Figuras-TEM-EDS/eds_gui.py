@@ -161,7 +161,7 @@ class App:
         self.nombre_esp = self._archivo(s, "Abrir EDS (.spc o .csv)…", self.abrir_espectro)
         self._campo(s, "ev", "Energía por canal (eV)", 10, self.cambiar_ev,
                     "Se lee del .spc (para un .csv, del .spc del mismo nombre).\n"
-                    "Si está mal, los picos no caen en sus rótulos.")
+                    "Con un valor incorrecto, los picos no coinciden con sus rótulos.")
         self.nombre_cuant = self._archivo(s, "Abrir cuantificación (.txt)…",
                                           self.abrir_cuantificacion)
 
@@ -299,7 +299,7 @@ class App:
         self.img = nueva
         self._llenar_campos()
         self.programar()
-        self._estado("" if self.esp else "Ahora abrí el EDS.", "" if nueva.unidad == "nm" else
+        self._estado("" if self.esp else "Falta abrir el EDS.", "" if nueva.unidad == "nm" else
                      "La imagen no trae la escala: escribila para que aparezca la barra.")
 
     def abrir_espectro(self, ruta: str | Path | None = None):
@@ -326,7 +326,7 @@ class App:
             try:
                 cuant = ec.leer_cuantificacion(texto)
             except (ValueError, OSError):
-                aviso += f" No pude leer la cuantificación de {texto.name}."
+                aviso += f" No se pudo leer la cuantificación de {texto.name}."
         titulo = self.contenido.titulo
         if not titulo or (self.esp and titulo == self.esp.ruta.stem):
             titulo = self.img.ruta.stem if self.img else nuevo.ruta.stem
@@ -340,8 +340,8 @@ class App:
         self.programar()
         self._estado(" ".join((
             f"Abrí también la cuantificación, {texto.name}." if cuant else
-            "No encontré la cuantificación: si la tenés, abrila aparte.",
-            self._faltan(), "" if self.img else "Ahora abrí la imagen TEM.")).strip(),
+            "No hay un .txt de cuantificación con el mismo nombre; se puede abrir aparte.",
+            self._faltan(), "" if self.img else "Falta abrir la imagen TEM.")).strip(),
             aviso.strip())
 
     def abrir_cuantificacion(self, ruta: str | Path | None = None):
@@ -401,7 +401,7 @@ class App:
             return
         v, c = self.vars, self.contenido
         elementos, raros = ec.leer_elementos(v["elementos"].get())
-        errores = [f"No conozco: {', '.join(raros)}."] if raros else []
+        errores = [f"Elementos no reconocidos: {', '.join(raros)}."] if raros else []
         cambios = {"titulo": v["titulo"].get().strip(), "elementos": elementos}
         n = numero(v["suavizado"].get(), 1, 51)
         if n is None:
@@ -581,7 +581,7 @@ class App:
             if b.x0 - 4 <= x <= b.x1 + 4 and b.y0 - 4 <= y <= b.y1 + 4:
                 c = self.contenido
                 self.contenido = c._replace(ocultos=c.ocultos + (t.get_text(),))
-                self._estado(f"Quité el rótulo {t.get_text()}.")
+                self._estado(f"Rótulo quitado: {t.get_text()}.")
                 self.programar()
                 return
 
@@ -685,7 +685,7 @@ class App:
         elementos, raros = ec.leer_elementos(texto)
         try:
             if raros:
-                raise ValueError(f"No conozco: {', '.join(raros)}.")
+                raise ValueError(f"Elementos no reconocidos: {', '.join(raros)}.")
             renglon = ec.relacion_atomica(self.cuant, elementos)
         except ValueError as e:
             messagebox.showerror("Relación atómica", str(e))
@@ -726,17 +726,23 @@ class App:
                                       f".{e.formato}", "Guardar figura")
         if ruta is None:
             return
+        pdf = ruta.with_suffix(".pdf")
+        con_pdf = e.formato == "png" and ruta != pdf and (not pdf.exists() or messagebox.askyesno(
+            "Guardar figura", f"Ya existe {pdf.name}. ¿Reemplazarlo?", parent=self.raiz))
         fig = Figure()
         FigureCanvasAgg(fig)
         try:
             self._preparar(fig)
             fig.savefig(ruta, dpi=e.ppp, format=e.formato)
+            if con_pdf:  # vectorial, para LaTeX
+                fig.savefig(pdf, dpi=e.ppp, format="pdf")
             mt.guardar(mt.documento(f"Cómo se armó {ruta.name}", self._pasos()),
                        ruta.with_name(f"{ruta.stem}_metodologia.txt"))
         except (OSError, ValueError) as err:
             messagebox.showerror("Error al guardar", str(err))
             return
-        self._estado(f"Figura guardada: {ruta}. Al lado, cómo se hizo: {ruta.stem}_metodologia.txt")
+        self._estado(f"Figura guardada: {ruta}" + (f" y {pdf.name}" if con_pdf else "")
+                     + f". Metodología: {ruta.stem}_metodologia.txt")
 
     def _datos(self) -> dict:
         """Todo el estado, en datos simples (la imagen se agrega al guardar)."""
@@ -791,13 +797,13 @@ class App:
             datos, archivos = guardado.leer_analisis(ruta, PROGRAMA)
             lugar = im.buscar_imagen(datos["imagen"], ruta)
             if lugar is None:
-                messagebox.showinfo("Abrir análisis", "No encuentro la imagen "
-                                    f"{Path(datos['imagen']['ruta']).name}. Elegí dónde está.")
+                messagebox.showinfo("Abrir análisis", "No se encontró la imagen "
+                                    f"{Path(datos['imagen']['ruta']).name}. Indicá dónde está.")
                 lugar = filedialog.askopenfilename(title="¿Dónde está la imagen?")
                 if not lugar:
                     return
                 if not im.es_la_imagen(lugar, datos["imagen"]):
-                    raise ValueError("esa no es la imagen con la que se armó la figura.")
+                    raise ValueError("no es la imagen con la que se armó la figura.")
             pixel, unidad = datos["escala"]
             img = im.cargar_imagen(lugar)._replace(pixel=pixel, unidad=unidad)
             r = Path(datos["espectro"])

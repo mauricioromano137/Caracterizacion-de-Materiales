@@ -34,6 +34,7 @@ import matplotlib
 import numpy as np
 
 matplotlib.use("TkAgg")
+matplotlib.rcParams["pdf.fonttype"] = 42  # en el .pdf, letras TrueType: el texto queda como texto
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
 from matplotlib.figure import Figure
 from matplotlib.widgets import LassoSelector, RectangleSelector
@@ -631,7 +632,7 @@ class App:
         self.tabla.selection_remove(self.tabla.selection())
         self.actualizar_tabla()
         self.dibujar_lineas()
-        aviso = ("  Ojo: es débil, cerca del nivel del ruido." if mancha.senal < 5 else "")
+        aviso = ("  Nota: señal menor que 5 veces el ruido." if mancha.senal < 5 else "")
         self.var_estado.set(f"Pico agregado: sobresale {mancha.senal:.0f} veces del ruido de la FFT (σ).{aviso}")
 
     def reset_zoom_fft(self):
@@ -663,7 +664,7 @@ class App:
                if estado["fft"] is self.estado["fft"] else None)
         fc.guardar_resultados(estado["img"], estado["roi"], estado["fft"],
                               list(estado["lineas"]), carpeta, lim,
-                              *self._tamanos(), self._opacidad())
+                              *self._tamanos(), self._opacidad(), estado["hann"])
         ruta = estado["img"].ruta
         mt.guardar(mt.documento(f"Cómo se midió {ruta.name}", self._pasos(estado)),
                    carpeta / f"{ruta.stem}_metodologia.txt")

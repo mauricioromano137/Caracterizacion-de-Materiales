@@ -9,6 +9,9 @@ calcula cada cosa y una pantalla «¿Cómo se hizo?» que muestra cada paso con 
 | [Indexador-de-Difractogramas](Indexador-de-Difractogramas/README.md) | Rayos X (DRX): fondo, picos, fases (.cif propios o de COD), planos (hkl) y celda medida. |
 | [Medidor-de-Redes-HRTEM](Medidor-de-Redes-HRTEM/README.md) | HRTEM: FFT de una zona de la imagen, distancias interplanares, ángulos, indexado con una fase y parámetro de red. |
 | [Generador-de-Figuras-TEM-EDS](Generador-de-Figuras-TEM-EDS/README.md) | Figura con una imagen TEM, su espectro EDS, un inset opcional y la cuantificación. |
+| [Analizador-de-Ciclos-VSM](Analizador-de-Ciclos-VSM/README.md) | VSM: ciclos de histéresis M(H) de polvos y pastillas, con sus parámetros magnéticos, dM/dH y B(H). |
+| [Extractor-de-Metadatos](Extractor-de-Metadatos/README.md) | Metadatos de mediciones e imágenes (`.dat`, `.raw`, `.dm3`, `.spc`, `.tif`, `.png`…), en pantalla y en `.txt`. |
+| [Convertidor-de-DM3](Convertidor-de-DM3/README.md) | Imágenes `.dm3` y `.dm4` a `.png`, con barra de escala y metadatos. |
 
 ## Cómo abrir un programa
 

@@ -213,7 +213,7 @@ def _fondo(m: dx.Medicion) -> str:
     vueltas = list(dx.pasos_fondo(m))
     peso = vueltas[-1][1]
     return "\n".join([
-        "Idea: el fondo es una curva suave que pasa por el medio del ruido, sin meterse en los "
+        "Fundamento: el fondo es una curva suave que pasa por el medio del ruido, sin meterse en los "
         "picos. Método arPLS.",
         "",
         "Cálculo:",
@@ -233,7 +233,7 @@ def _fondo(m: dx.Medicion) -> str:
         f"  λs = (S / (2π · paso))⁴ = {_potencia(dx.lambda_fondo(m))}     paso: distancia entre puntos, en °",
         f"  Vueltas: {len(vueltas)}.   Puntos que contaron (w > 0,5): {100 * np.mean(peso > 0.5):.0f} %",
         "",
-        "Qué mirar: si la curva naranja sube debajo de un pico, aumentar la suavidad. Si no sigue "
+        "Nota: si la curva naranja sube debajo de un pico, aumentar la suavidad. Si no sigue "
         "una ondulación real, bajarla. En el panel de abajo, donde w vale 0 ese punto no contó.",
         "",
         "Referencia: Baek et al., Analyst 140 (2015) 250.",
@@ -245,7 +245,7 @@ def _deteccion(m: dx.Medicion, picos, k: float) -> str:
     det = dx.principales(m, dx.calcular_senal(m), k)
     casi = np.setdiff1d(dx.principales(m, dx.calcular_senal(m), k / 2), det)
     return "\n".join([
-        "Idea: un pico es un máximo que sobresale del ruido.",
+        "Fundamento: un pico es un máximo que sobresale del ruido.",
         "",
         "Cálculo:",
         f"  1. Se suavizan los datos, promediando cada punto con sus vecinos a unos {_g(dx.SUAVIZADO)}° "
@@ -268,7 +268,7 @@ def _deteccion(m: dx.Medicion, picos, k: float) -> str:
         f"Agregados a mano: {sum(p.origen == 'manual' for p in picos)}.   "
         f"Descartados por poco: {len(casi)}.   En la tabla: {len(picos)}.",
         "",
-        "Qué mirar: si un triángulo gris es un pico real, bajar la altura mínima o agregarlo con "
+        "Nota: si un triángulo gris es un pico real, bajar la altura mínima o agregarlo con "
         "clic derecho.",
     ])
 
@@ -278,7 +278,7 @@ def _ajuste(m: dx.Medicion, picos) -> str:
     r = m.radiacion
     juntos = [g for g in dx.grupos_de_ajuste([p.dos_theta for p in picos]) if len(g) > 1]
     return "\n".join([
-        "Idea: en vez de leer el máximo a ojo, se busca la curva que mejor pasa por los datos. Su "
+        "Fundamento: se busca la curva que mejor pasa por los datos. Su "
         "posición, altura y ancho son los del pico.",
         "",
         f"Cálculo, con los datos originales a ±{_g(dx.MARGEN_AJUSTE)}° de cada pico:",
@@ -383,7 +383,7 @@ def _lineas_fase(f: dx.FaseXRD) -> str:
     celda = ", ".join(f"{n} = {c(v, 4)} Å" for n, v in zip("abc", q.celda))
     angulos = ", ".join(f"{n} = {_g(round(v, 3))}°" for n, v in zip("αβγ", q.celda[3:]))
     return "\n".join([
-        "Idea: con la celda y los átomos del .cif se calcula en qué ángulos tiene que haber picos y "
+        "Fundamento: con la celda y los átomos del .cif se calcula en qué ángulos tiene que haber picos y "
         "qué intensidad.",
         "",
         f"Ficha: {q.ruta.name} ({q.nombre}, {q.formula}, {q.grupo})",
@@ -410,7 +410,7 @@ def _lineas_fase(f: dx.FaseXRD) -> str:
 def _comparacion(t: dx.Traza, tolerancia: float) -> str:
     """Cómo se compararon las fases con los picos."""
     lineas = [
-        "Idea: la red real puede ser un poco más grande o más chica que la de la ficha. Eso corre "
+        "Fundamento: la red real puede ser un poco más grande o más chica que la de la ficha. Eso corre "
         "todos los picos de la fase de manera ordenada, no cada uno por su lado.",
         "",
         "Cálculo, para cada fase:",
@@ -439,7 +439,7 @@ def _comparacion(t: dx.Traza, tolerancia: float) -> str:
                                       if r.faltan else ""))
     return "\n".join(lineas + [
         "",
-        "Qué mirar: los puntos de cada fase tienen que caer sobre su línea. Si se apartan más a "
+        "Nota: los puntos de cada fase tienen que caer sobre su línea. Si se apartan más a "
         "ángulos bajos, suele ser la altura de la muestra o el cero del equipo.",
         "Que una ficha coincida no prueba que sea esa fase: otra con la misma estructura y una celda "
         "parecida da los mismos picos."])
@@ -454,7 +454,7 @@ def _celda(t: dx.Traza, j: int) -> str:
     v = {n: x for n, x, _ in medida.valores}
     separados = "c" in v and f.parte_c is not None and abs(
         v["c"] / v["a"] * f.fase.celda[0] / f.fase.celda[2] - 1) > 1e-9
-    lineas = ["Idea: cada d medida, con su (hkl), dice cuánto mide la celda. De la ficha se usan los "
+    lineas = ["Fundamento: cada d medida, con su (hkl), dice cuánto mide la celda. De la ficha se usan los "
               "(hkl) y la forma de la celda, no su tamaño.", ""]
     if separados:
         lineas += [
@@ -552,7 +552,7 @@ def pasos_busqueda(en_cod: bool, tolerancia: float) -> list[tuple]:
             "pedirlas.",
         ]), (cod.listar, cod.listar_con_otros, cod.listar_por, cod.con_elementos, cod.con_otros,
              cod.combinaciones)),
-            ("Se eligen las que vale la pena comparar", "\n".join([
+            ("Se eligen las fichas a comparar", "\n".join([
                 "La lista trae la celda, sin los átomos. Alcanza para saber dónde puede haber líneas, "
                 "no su intensidad.",
                 "",
@@ -571,8 +571,8 @@ def pasos_busqueda(en_cod: bool, tolerancia: float) -> list[tuple]:
                 f"Se dejan afuera las que no tienen los átomos, las de más de {cod.VOLUMEN_MAX:g} Å³ y, si "
                 "está tildado, las medidas a presión o temperatura no ambiente.",
                 "",
-                "Límite: puede quedar afuera una fase con muy pocos picos. Si sospechás de una, "
-                "buscala por nombre o aumentá «Fichas a comparar».",
+                "Límite: puede quedar afuera una fase con muy pocos picos. Para incluirla: "
+                "buscar por nombre o aumentar «Fichas a comparar».",
             ]), (cod.preseleccionar, cod.puntaje_celda, cod.lineas_de_celda, cod.hay_buenas))]
     pasos += [("Se compara cada ficha con los picos", "\n".join([
         "De cada ficha se calculan las líneas y su intensidad, y se busca cuánto hay que correr la "
@@ -595,7 +595,7 @@ def pasos_busqueda(en_cod: bool, tolerancia: float) -> list[tuple]:
             "La mejor se acepta, se sacan sus picos y se repite con los que quedan. La 2.ª ronda busca "
             f"la segunda fase, y así hasta {dx.MAX_RONDAS}.",
             "",
-            "Cuidado:",
+            "Limitaciones:",
             "  · Solo encuentra lo que está en la base.",
             "  · «=» explica los mismos picos casi igual de bien: con XRD no se distinguen.",
             "  · Las intensidades son orientativas; con orientación preferencial cambian mucho.",

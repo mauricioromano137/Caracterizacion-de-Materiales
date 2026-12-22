@@ -34,7 +34,8 @@ Doble clic en `Abrir_TEM-EDS.bat`. La primera vez uv instala las librerías en
    - **Aspecto…**: letras, color, contraste, qué se muestra, tamaño, resolución y formato
      (png, pdf, svg, tif).
 5. **Guardar figura…**: se abre en la carpeta de la imagen y sugiere `<imagen>_TEM-EDS`, o con
-   `_1`, `_2`… si ya existe. Lo que se ve es lo que se guarda. Al lado queda
+   `_1`, `_2`… si ya existe. Lo que se ve es lo que se guarda. Con el
+   formato png guarda además un `.pdf` vectorial, para LaTeX (la imagen TEM va como imagen). Al lado queda
    `<figura>_metodologia.txt`, con cómo se hizo.
 6. **Guardar análisis** (Ctrl+S): archivo `.anaeds` para seguir editando. Incluye el EDS y la
    cuantificación; la imagen no, por el peso: la busca donde estaba o junto al análisis.
@@ -58,4 +59,4 @@ mirarlo. «Volver» o Esc cierra.
 - `lineas.py`: energías de las líneas. `imagen.py`: copia de partes de Medidor-de-Redes-HRTEM.
 - `metodologia.py`: los textos y gráficos de «¿Cómo se hizo?». Si cambia un criterio, hay que actualizarlos, y también
   `METODOS.md`.
-- `pantalla_como.py` y `guardado.py`: iguales en los tres programas.
+- `pantalla_como.py` y `guardado.py`: iguales en los programas de análisis.

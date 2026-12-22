@@ -983,11 +983,41 @@ def figura_indexado(fase: Fase, refl: Reflexiones, medidas: list[Medida], sol: S
     return fig
 
 
+def bloques_indexado(fase: Fase, refl: Reflexiones, medidas: list[Medida], sol: Solucion, imagen: str,
+                     opciones=()) -> list:
+    """La ficha, los criterios de la búsqueda (`opciones`: calibración, ángulo, prohibidas, fraccionarias) y el
+    plano de cada línea, para `fft_core.texto_metadatos`."""
+    ficha = [("Fase", fase.nombre), ("Fórmula", fase.formula), ("Grupo espacial", fase.grupo),
+             ("Celda", texto_celda(fase)), ("Ficha", fase.ruta.name)]
+    if fase.referencia:
+        ficha.append(("Referencia", fase.referencia))
+    criterios = []
+    if opciones:
+        cal, ang, prohibidas, fracciones = opciones
+        criterios = [("Criterios de la búsqueda", [
+            ("Error de calibración (%)", f"{cal:g}".replace(".", ",")),
+            ("Tolerancia de ángulo (°)", f"{ang:g}".replace(".", ",")),
+            ("Reflexiones prohibidas", "sí" if prohibidas else "no"),
+            ("Reflexiones fraccionarias", "sí" if fracciones else "no")])]
+    planos = [(f"Línea {i}", f"{_coma(10 / m.r)}; {_coma(m.angulo, 1)}; " + (
+        f"{a.etiqueta} ({'fraccionaria' if a.tipo == 'fraccion' else a.tipo}); {_coma(a.d_teo)}; {_coma(a.dif_pct, 1)}" if a else "sin indexar"))
+        for i, (m, a) in enumerate(zip(medidas, sol.asignaciones), 1)]
+    resultado = [("Imagen", imagen), ("Eje de zona", texto_uvw(sol.uvw)),
+                 ("Líneas indexadas", f"{sol.explicadas} de {len(medidas)}")]
+    for p in parametros_de_red(fase, refl, medidas, sol)[0]:
+        if p.valor is not None:
+            dec, unidad = (2, "Å") if p.nombre in "abc" else (1, "°")
+            error = "" if p.error is None else f" ± {_coma(max(p.error, 10 ** -dec), dec)}"
+            resultado.append((f"{p.nombre} calculado ({unidad})", _coma(p.valor, dec) + error))
+    return [("Fase de comparación", ficha), *criterios, ("Resultado", resultado),
+            ("Líneas: d medido (Å); ángulo (°); plano; d teórico (Å); diferencia (%)", planos)]
+
+
 def guardar_indexado(fase, refl, medidas, sol, ruta_imagen: Path, nota: str = "",
                      estructura: Path | None = None,
                      radio_red: float = RADIO_RED_DEFECTO,
-                     carpeta: Path | None = None, metodologia: str = "") -> tuple[Path, ...]:
-    """Guarda <imagen>_indexado (.png, .csv y …_metodologia.txt) en `carpeta`, la del análisis.
+                     carpeta: Path | None = None, metodologia: str = "", opciones=()) -> tuple[Path, ...]:
+    """Guarda <imagen>_indexado (.png, .pdf, .csv y …_metodologia.txt) en `carpeta`, la del análisis.
 
     Si ahí ya hay un indexado (otra fase u otro eje), usa _1, _2… Sin `carpeta`, crea
     una nueva al lado de la imagen.
@@ -997,9 +1027,10 @@ def guardar_indexado(fase, refl, medidas, sol, ruta_imagen: Path, nota: str = ""
         ruta_imagen.with_name(ruta_imagen.stem + "_FFT"))
     fig = figura_indexado(fase, refl, medidas, sol, ruta_imagen.stem, nota, estructura, radio_red)
     carpeta.mkdir(parents=True, exist_ok=True)
-    base = base_libre(carpeta / f"{ruta_imagen.stem}_indexado", (".png", ".csv"))
+    base = base_libre(carpeta / f"{ruta_imagen.stem}_indexado", (".png", ".pdf", ".csv"))
     figura, tabla = con_extension(base, ".png"), con_extension(base, ".csv")
-    fig.savefig(figura, dpi=150, facecolor="white")
+    fc.guardar_figura(fig, figura, 150, fc.texto_metadatos("Indexado", bloques_indexado(
+        fase, refl, medidas, sol, ruta_imagen.name, opciones)))
     fc.guardar_csv(filas_indexado(fase, medidas, sol), tabla)
     if not metodologia:
         return figura, tabla

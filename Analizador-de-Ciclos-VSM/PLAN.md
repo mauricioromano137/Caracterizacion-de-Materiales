@@ -1,5 +1,7 @@
 # Plan: Analizador de Ciclos VSM (ciclos de histéresis M(H))
 
+**Plan original.** Lo vigente está en `README.md` (uso) y `METODOS.md` (cálculo).
+
 Estado: **prototipo armado** (18/12/2026) con las etapas 1 a 6 juntas, para revisar. Uso: `README.md`;
 cálculo: `METODOS.md`. Lo que sigue abierto está al final del README.
 
@@ -107,8 +109,7 @@ No hay manual del software IDEAS (el `7400_v2-5.pdf` es el del equipo). Ojo: SFD
 - **Método para los cruces**: ajuste local de pocos puntos (N elegible) alrededor de cada cruce, **sin
   suavizar** el ciclo entero. A comparar en pruebas con interpolación lineal entre los dos puntos vecinos.
 - **Mr/Ms** con las referencias de Stoner–Wohlfarth (partículas monodominio, sin interacción, ejes al
-  azar): 0,5 uniaxial; ≈ 0,83 cúbica K₁ > 0; ≈ 0,87 cúbica K₁ < 0. Con H corregido (pastilla) y aclarando
-  qué Ms se usó.
+  azar): 0,5 uniaxial; ≈ 0,83 cúbica K₁ > 0; ≈ 0,87 cúbica K₁ < 0. Aclarando qué Ms se usó.
 - Comparación lado a lado con los Results del equipo.
 
 ## Etapa 3: modo pastilla
@@ -119,8 +120,9 @@ No hay manual del software IDEAS (el `7400_v2-5.pdf` es el del equipo). Ojo: SFD
   N_OP = 1 − α/√(α² + 1), con α = t/d (alto / diámetro); N_IP = (1 − N_OP)/2. **A verificar** con una
   referencia (p. ej. Chen, Brug y Goldfarb 1991, factores para cilindros) antes de programar: la
   aproximación supone magnetización uniforme.
-- Campo interno: H_int = H_aplicado − 4π·N·M.
-- B = H_int + 4πM (G); **Hc** donde B = 0; **(BH)max** = máximo de −B·H en el 2.º cuadrante (MGOe).
+- Todo se grafica y se calcula con el campo aplicado H. El campo desmagnetizante (4π·N·M) se estima aparte,
+  más adelante.
+- B = H + 4πM (G); **Hc** donde B = 0; **(BH)max** = máximo de −B·H en el 2.º cuadrante (MGOe).
 - Polvo: (BH)max solo como estimación, con M_vol = σ·ρ_teórica (ρ de la fase; podría salir de un `.cif`
   de la base de fases).
 - Errores del notebook ya avisados: `mu_0 = 4π·10e-7` (va 1e-7), `nfactor *= 4+np.pi` (va 4*np.pi),
@@ -134,7 +136,6 @@ No hay manual del software IDEAS (el `7400_v2-5.pdf` es el del equipo). Ojo: SFD
 - Medir directo: posición del pico, FWHM, ΔH/Hc. Dos picos o un hombro → dos fases desacopladas.
 - El "piso" lejos del pico ≈ susceptibilidad reversible (estimación gruesa).
 - Ajuste de picos: **solo opcional**, y con una función elegida con referencia concreta.
-- Pastilla: derivar con H corregido.
 
 ## Etapa 5: otros indicadores del ciclo (cada uno en su botón, con gráfico y números)
 

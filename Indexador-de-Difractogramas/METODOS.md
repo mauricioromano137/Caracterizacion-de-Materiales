@@ -325,11 +325,13 @@ Cálculos para difractogramas de rayos X (DRX o XRD) de polvo. Funciones puras, 
 | `dibujar(fig, trazas, colores, e, elegido)` | Cada difractograma con las líneas de sus fases debajo; varios, uno abajo del otro. |
 | `cuadro_comentario(e)` | El comentario, renglón por renglón (cada uno puede tener fórmulas entre $), en un recuadro blanco cuya esquina superior izquierda está en (comentario_x, comentario_y) del eje. |
 | `acomodar(fig, e)` | Márgenes según el tamaño de la letra y de la figura. |
-| `guardar_figura(ruta, trazas, colores, e, xlim, ylim)` | Guarda el gráfico; con xlim/ylim, solo la zona que se está viendo. |
+| `guardar_figura(ruta, trazas, colores, e, xlim, ylim, metadatos, con_pdf)` | Guarda el gráfico; con xlim/ylim, solo la zona que se está viendo. El `.png` lleva adentro `metadatos`; `con_pdf` agrega el `.pdf` vectorial. |
 | `filas_picos(picos, fases, ind)` | Tabla de resultados, una fila por pico. |
 | `guardar_csv(filas, ruta)` | Guarda una tabla en un .csv. |
 | `exportar_xy(m, ruta)` | Guarda el difractograma como texto de dos columnas. |
-| `guardar_resultados(t, colores, e, tolerancia, k, carpeta)` | Crea `carpeta` (no tiene que existir) con la figura, los picos, la metadata y el .xy. |
+| `filas_metadata(t, tolerancia, k)` | (dato, valor): medición, parámetros del análisis y resultado de cada fase. |
+| `texto_figura(trazas, ks, tolerancia)` | Metadatos que lleva adentro cada `.png`. |
+| `guardar_resultados(t, colores, e, tolerancia, k, carpeta)` | Crea `carpeta` (no tiene que existir) con la figura (`.png` y `.pdf`), los picos, la metadata y el .xy. |
 
 ### `cod.py`
 

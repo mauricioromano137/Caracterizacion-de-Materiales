@@ -781,14 +781,60 @@ def figura_resultados(img: Imagen, roi: Roi, fft: Fft, lineas: list[Linea], limi
     return fig
 
 
+CAMPO_PNG = "Description"  # campo de texto del .png donde van los metadatos
+PPP_PDF = 300  # resolución de las imágenes dentro del .pdf (los textos y las líneas son vectores)
+
+
+def guardar_figura(fig, ruta: Path, ppp: int, metadatos: str) -> Path:
+    """Guarda la figura en `ruta` (.png, con `metadatos` adentro) y, con el mismo nombre, en un .pdf para LaTeX."""
+    ruta = Path(ruta)
+    fig.savefig(ruta, dpi=ppp, metadata={CAMPO_PNG: metadatos})
+    fig.savefig(ruta.with_name(ruta.name[:-len(ruta.suffix)] + ".pdf"), dpi=PPP_PDF)
+    return ruta
+
+
+def texto_metadatos(figura: str, bloques) -> str:
+    """Metadatos de una figura: programa, qué figura es, fecha y un bloque por (título, [(dato, valor)])."""
+    from datetime import datetime
+    partes = ["Programa = Medidor de redes HRTEM", f"Figura = {figura}",
+              f"Guardado = {datetime.now():%Y-%m-%d %H:%M}"]
+    for titulo, datos in bloques:
+        partes += ["", f"[{titulo}]"] + [f"{a} = {b}" for a, b in datos]
+    return "\n".join(partes) + "\n"
+
+
+def bloques_medicion(img: Imagen, roi: Roi, lineas: list[Linea], hann: bool) -> list:
+    """La imagen, la zona de análisis y lo medido en cada línea, para `texto_metadatos`."""
+    def n(v, dec):
+        return f"{v:.{dec}f}".replace(".", ",")
+    filas, cols = img.datos.shape
+    ancho, alto = roi.col1 - roi.col0, roi.fila1 - roi.fila0
+    con_escala = img.unidad != "px"
+    imagen = [("Archivo", img.ruta.name), ("Tamaño (px)", f"{cols} × {filas}"),
+              ("Tamaño de píxel", f"{img.pixel:.6g} {img.unidad}".replace(".", ",") if con_escala else "sin escala")]
+    zona = [("Forma", "libre (se da el rectángulo que la contiene)" if roi.poligono is not None else "rectangular"),
+            ("Columnas (px)", f"{roi.col0} a {roi.col1}"), ("Filas (px)", f"{roi.fila0} a {roi.fila1}")]
+    if con_escala:
+        zona.append((f"Tamaño ({img.unidad})", f"{n(ancho * img.pixel, 2)} × {n(alto * img.pixel, 2)}"))
+    zona.append(("Ventana de Hann", "sí" if hann else "no"))
+    u = img.unidad
+    medidas = [(f"Línea {i}", f"{n(m['radio'], 4)}; {n(m['d'], 4)}; {n(m['angulo'], 2)}; "
+                              f"{'automática' if ln.mancha else 'manual'}")
+               for i, ln in enumerate(lineas, 1) for m in (medir(ln),)]
+    return [("Imagen", imagen), ("Zona de análisis (ROI)", zona),
+            (f"Mediciones: distancia al centro ({unidad_reciproca(u)}); d ({u}); ángulo (°); detección", medidas)]
+
+
 def guardar_resultados(img: Imagen, roi: Roi, fft: Fft, lineas: list[Linea], carpeta: Path,
                        limites_fft=None, tam_resultados: float = TAM_RESULTADOS,
-                       tam_escala: float = TAM_ESCALA, opacidad: float = OPACIDAD_DEFECTO) -> Path:
-    """Crea `carpeta` (no tiene que existir) y guarda ahí la tabla CSV y la figura."""
+                       tam_escala: float = TAM_ESCALA, opacidad: float = OPACIDAD_DEFECTO,
+                       hann: bool = True) -> Path:
+    """Crea `carpeta` (no tiene que existir) y guarda ahí la tabla CSV y la figura (.png y .pdf)."""
     carpeta = Path(carpeta)
     tabla = tabla_resultados(lineas, img.unidad)
     fig = figura_resultados(img, roi, fft, lineas, limites_fft, tam_resultados, tam_escala, opacidad)
     carpeta.mkdir(parents=True)
     guardar_csv(tabla, carpeta / f"{img.ruta.stem}_mediciones.csv")
-    fig.savefig(carpeta / f"{img.ruta.stem}_FFT.png", dpi=120)
+    guardar_figura(fig, carpeta / f"{img.ruta.stem}_FFT.png", 120, texto_metadatos(
+        "Imagen, FFT y mediciones", bloques_medicion(img, roi, lineas, hann)))
     return carpeta

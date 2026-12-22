@@ -5,11 +5,11 @@ corrige lo que se pida y calcula los parámetros del ciclo de histéresis M(H). 
 momento en emu, M en emu/g (polvo) o emu/cm³ (pastilla), B en G.
 
 Nombres que se usan en todo el archivo:
-    H      campo (Oe). En la pastilla, después de la corrección, es el campo interno.
+    H      campo aplicado (Oe).
     m      momento magnético medido (emu).
     M      magnetización: momento por gramo o por cm³.
-    rama descendente: de +Hmáx a −Hmáx.  rama ascendente: de −Hmáx a +Hmáx.
-    tramo inicial: de H ≈ 0 a +Hmáx, antes del ciclo (curva virgen solo si la muestra estaba desmagnetizada).
+    rama descendente: de +H_máx a −H_máx.  rama ascendente: de −H_máx a +H_máx.
+    tramo inicial: de H ≈ 0 a +H_máx, antes del ciclo (curva virgen solo si la muestra estaba desmagnetizada).
 
 La ventana está en vsm_gui.py; las explicaciones, en metodologia.py y METODOS.md.
 """
@@ -127,9 +127,9 @@ def leer(ruta: str | Path) -> Medicion:
 
 class Tramos(NamedTuple):
     """Índices de cada parte de la medición."""
-    inicial: slice  # de H ≈ 0 a +Hmáx (puede estar vacío)
-    descendente: slice  # de +Hmáx a −Hmáx
-    ascendente: slice  # de −Hmáx a +Hmáx
+    inicial: slice  # de H ≈ 0 a +H_máx (puede estar vacío)
+    descendente: slice  # de +H_máx a −H_máx
+    ascendente: slice  # de −H_máx a +H_máx
 
 
 def tramos(med: Medicion) -> Tramos:
@@ -162,13 +162,13 @@ class Ajustes(NamedTuple):
     """Parámetros de los cálculos (iguales para todas las muestras de una pestaña)."""
     puntos_interseccion: int = 6  # puntos de cada ajuste local en las intersecciones con los ejes
     criterio_irr: str = "alto"  # criterio de H_irr: una clave de CRITERIOS_IRR
-    tol_irr_alto: float = 0.5  # % de M(Hmáx): cuánto puede apartarse ΔM de su valor en campo alto (criterio "alto")
+    tol_irr_alto: float = 0.5  # % de M(H_máx): cuánto puede apartarse ΔM de su valor en campo alto (criterio "alto")
     ventana_irr_alto: float = 200.0  # Oe: ancho de la zona de campo alto donde se toma ese valor (criterio "alto")
     tol_irr_pendiente: float = 1.0  # % del máximo de |dM/dH|: diferencia de pendientes admitida (criterio "pendientes")
     corregir_deriva: bool = False  # restar una deriva lineal en el tiempo (cambia M: apagado por defecto)
     ventana_sg: int = 11  # puntos del suavizado Savitzky–Golay de la derivada (0 = sin suavizar)
     orden_sg: int = 2  # grado del polinomio del suavizado
-    extremos_dmdh: float = 95.0  # % de Hmáx: más allá no se deriva (el campo da la vuelta)
+    extremos_dmdh: float = 95.0  # % de H_máx: más allá no se deriva (el campo da la vuelta)
     prominencia_picos: float = 20.0  # % del pico mayor: prominencia mínima para contar un pico de dM/dH
     ajuste_pico: str = "ninguno"  # función ajustada al pico de dM/dH: una clave de FUNCIONES_PICO
     puntos_chi: int = 10  # puntos del tramo inicial para la susceptibilidad inicial
@@ -214,13 +214,12 @@ def recta_alto_campo(H: np.ndarray, M: np.ndarray, h_corte: float) -> tuple[floa
 
 class Curvas(NamedTuple):
     """Una medición lista para calcular: normalizada y corregida."""
-    H: np.ndarray  # Oe (en la pastilla, campo interno)
-    H_aplicado: np.ndarray  # Oe
+    H: np.ndarray  # campo aplicado (Oe)
     M: np.ndarray  # en `unidad`
     unidad: str  # "emu/g", "emu/cm³" o "emu"
     tramos: Tramos
     modo: str
-    deriva: float | None = None  # M al final del ciclo − M al principio (en +Hmáx) que se restó, si se corrigió
+    deriva: float | None = None  # M al final del ciclo − M al principio (en +H_máx) que se restó, si se corrigió
     chi_alto: float | None = None  # pendiente restada (unidad/Oe), si se corrigió
     ms_alto: float | None = None
     N: float | None = None  # factor desmagnetizante (pastilla)
@@ -234,7 +233,7 @@ PUNTOS_DERIVA = 5  # puntos promediados en cada punta del ciclo para medir la de
 
 
 def deriva_temporal(M: np.ndarray, tr: Tramos, n: int = PUNTOS_DERIVA) -> float:
-    """Diferencia entre el final y el principio del ciclo, los dos en +Hmáx: promedio de los últimos `n`
+    """Diferencia entre el final y el principio del ciclo, los dos en +H_máx: promedio de los últimos `n`
     puntos de la rama ascendente menos el de los primeros `n` de la descendente. Si M no cambiara con el
     tiempo, sería ≈ 0."""
     a, c = tr.descendente.start, tr.ascendente.stop - 1
@@ -258,8 +257,7 @@ def preparar(med: Medicion, mu: Muestra, aj: Ajustes = Ajustes()) -> Curvas:
     1. Polvo: M = m / masa (emu/g). Pastilla: M = m / V (emu/cm³). Sin masa o sin medidas: emu.
     2. Si se pide: se resta la deriva en el tiempo (`corregir_deriva`).
     3. Si se pide: se resta la pendiente de alto campo, M → M − χ_alto · H.
-    4. Pastilla: campo interno estimado H_int = H − 4π N M (N del cilindro, aproximación) y
-       B = H + 4π M con el campo aplicado H (el que mide el equipo: el campo interno no se midió).
+    4. Pastilla: B = H + 4π M, con H el campo aplicado, y N del cilindro.
     """
     avisos = []
     H = med.H.astype(float)
@@ -273,7 +271,7 @@ def preparar(med: Medicion, mu: Muestra, aj: Ajustes = Ajustes()) -> Curvas:
     elif masa_g:
         M, unidad = m / masa_g, "emu/g"
         if mu.modo == "pastilla":
-            avisos.append("Faltan diámetro y espesor: M queda en emu/g y no se corrige el campo.")
+            avisos.append("Faltan diámetro y espesor: M queda en emu/g.")
     else:
         M, unidad = m, "emu"
         avisos.append("Sin masa: M queda en emu.")
@@ -288,12 +286,10 @@ def preparar(med: Medicion, mu: Muestra, aj: Ajustes = Ajustes()) -> Curvas:
             M = M - chi * H
         except ValueError as e:
             avisos.append(f"No se corrigió la pendiente: {e}")
-    H_int = H
     if volumen is not None:
         N = factor_desmagnetizante(mu.diametro_mm, mu.espesor_mm, mu.direccion)
-        H_int = H - CUATRO_PI * N * M
-        B = H + CUATRO_PI * M  # con el campo aplicado (medido); ver docstring
-    return Curvas(H_int, H, M, unidad, tr, mu.modo, delta, chi, ms, N, B, volumen, densidad,
+        B = H + CUATRO_PI * M
+    return Curvas(H, M, unidad, tr, mu.modo, delta, chi, ms, N, B, volumen, densidad,
                   tuple(avisos))
 
 
@@ -312,8 +308,8 @@ def interseccion(x: np.ndarray, y: np.ndarray, n: int) -> Interseccion:
     """Ajusta una recta y = a + b·x a los n puntos alrededor del primer cambio de signo de x.
 
     Promedia el ruido solo ahí, sin suavizar el resto. Con n = 2 es la interpolación lineal entre los
-    dos puntos vecinos. Se usa para Mr (x = H, y = M), Hci (x = M, y = H), Hc (x = B, y = H) y los
-    campos en ±Mr/2.
+    dos puntos vecinos. Se usa para M_r (x = H, y = M), H_ci (x = M, y = H), Hc (x = B, y = H) y los
+    campos en ±M_r/2.
     """
     signo = np.sign(x)
     cambios = np.nonzero(signo[:-1] * signo[1:] <= 0)[0]
@@ -347,18 +343,18 @@ def _en_grilla(c: Curvas, puntos: int = 20001):
 
 
 class Intersecciones(NamedTuple):
-    """Las intersecciones del ciclo con los ejes y en ±Mr/2, cada una con su ajuste local (ver `interseccion`)."""
+    """Las intersecciones del ciclo con los ejes y en ±M_r/2, cada una con su ajuste local (ver `interseccion`)."""
     mr_desc: Interseccion  # M en H = 0, rama descendente
     mr_asc: Interseccion
     hc_desc: Interseccion  # H en M = 0, rama descendente (la pendiente es dH/dM)
     hc_asc: Interseccion
-    mitad_mas: Interseccion  # H en M = +Mr/2, rama descendente
-    mitad_menos: Interseccion  # H en M = −Mr/2, rama descendente
+    mitad_mas: Interseccion  # H en M = +M_r/2, rama descendente
+    mitad_menos: Interseccion  # H en M = −M_r/2, rama descendente
 
 
 def intersecciones(c: Curvas, n: int) -> Intersecciones:
-    """Ajustes locales de `n` puntos en H = 0 y M = 0 de cada rama, y en M = ±Mr/2 de la descendente,
-    con Mr = (Mr,desc − Mr,asc)/2."""
+    """Ajustes locales de `n` puntos en H = 0 y M = 0 de cada rama, y en M = ±M_r/2 de la descendente,
+    con M_r = (M_r,desc − M_r,asc)/2."""
     Hd, Md = _rama(c, "descendente")
     Ha, Ma = _rama(c, "ascendente")
     mr_d, mr_a = interseccion(Hd, Md, n), interseccion(Ha, Ma, n)
@@ -368,9 +364,9 @@ def intersecciones(c: Curvas, n: int) -> Intersecciones:
 
 
 def m_hmax(c: Curvas) -> tuple[float, float, float]:
-    """(M(Hmáx), Hmáx, Hmín): promedio de |M| en el punto de campo más alto y en el más bajo."""
+    """(M(H_máx), H_máx, Hmín): promedio de |M| en el punto de campo más alto y en el más bajo."""
     s = slice(c.tramos.descendente.start, c.tramos.ascendente.stop)
-    H, M = c.H_aplicado[s], c.M[s]
+    H, M = c.H[s], c.M[s]
     i, j = int(np.argmax(H)), int(np.argmin(H))
     return (M[i] - M[j]) / 2, float(H[i]), float(H[j])
 
@@ -402,9 +398,9 @@ class Irreversibilidad(NamedTuple):
     """ΔM entre ramas, la apertura del ciclo en cada punta y H_irr con cada criterio."""
     H: np.ndarray  # grilla común de campo (Oe)
     dM: np.ndarray  # M_desc − M_asc en esa grilla
-    apertura: tuple[float, float]  # ΔM medio cerca de +Hmáx y de −Hmáx (ZONA_APERTURA)
+    apertura: tuple[float, float]  # ΔM medio cerca de +H_máx y de −H_máx (ZONA_APERTURA)
     referencia: tuple[float, float]  # mediana de ΔM en la zona de campo alto de cada lado (criterio "alto")
-    tolerancia_alto: float  # tol_irr_alto % de M(Hmáx)
+    tolerancia_alto: float  # tol_irr_alto % de M(H_máx)
     H_der: np.ndarray  # grilla de las pendientes (sin las puntas, ver `derivada`)
     d_pendiente: np.ndarray  # dM/dH_desc − dM/dH_asc, suavizadas, en esa grilla
     tolerancia_pendiente: float  # tol_irr_pendiente % del máximo de |dM/dH|
@@ -420,9 +416,8 @@ def irreversibilidad(c: Curvas, aj: Ajustes, m_max: float) -> Irreversibilidad:
     """Las dos ramas se interpolan en una grilla común (`_en_grilla`) y se resta ΔM = M_desc − M_asc.
 
     Criterios para H_irr± (el |H| más alto, en cada sentido, donde las ramas todavía se separan):
-    - "alto": ΔM se aparta más de tol_irr_alto % de M(Hmáx) de su valor en campo alto (mediana de ΔM
-      en los últimos ventana_irr_alto Oe de ese lado). No depende de que ΔM llegue a 0 en el campo
-      máximo. Si ΔM no se mantiene constante al menos en esa ventana, no está definido.
+    - "alto": ΔM se aparta más de tol_irr_alto % de M(H_máx) de su valor en campo alto (mediana de ΔM
+      en los últimos ventana_irr_alto Oe de ese lado). Si ΔM no se mantiene constante al menos en esa ventana, no está definido.
     - "pendientes": las pendientes de las dos ramas (dM/dH suavizadas, `derivada`, interpoladas en una
       grilla común) difieren en más de tol_irr_pendiente % del máximo de |dM/dH|. Tampoco depende de
       que ΔM llegue a 0.
@@ -486,7 +481,7 @@ def susceptibilidad_inicial(c: Curvas, n: int):
     """(χ_i, M₀, H₀, índices): pendiente de la recta M = M₀' + χ_i · H por los n primeros puntos.
 
     Es la susceptibilidad inicial solo si la muestra estaba desmagnetizada: por eso se informan M₀ y
-    H₀ (el primer punto), para compararlos con Mr. None si no hay tramo inicial.
+    H₀ (el primer punto), para compararlos con M_r. None si no hay tramo inicial.
     """
     s = c.tramos.inicial
     H, M = c.H[s], c.M[s]
@@ -504,7 +499,7 @@ class Derivada(NamedTuple):
     segunda: np.ndarray  # d²M/dH²: derivada (diferencias centradas) de la suavizada
     pico: float  # H del máximo de la suavizada
     altura: float
-    fwhm: float  # ancho a media altura, medido desde dM/dH = 0 (Oe)
+    fwhm: float  # ancho a media altura, medido desde dM/dH = 0 (Oe); nan en dB/dH
     bordes: tuple[float, float]  # H de los dos bordes de ese ancho
     base: float  # base del pico (ver `derivada`)
     fwhm_base: float  # ancho a la mitad entre la base y el pico (Oe)
@@ -541,22 +536,27 @@ def _ancho_desde_base(x: np.ndarray, y: np.ndarray, i: int) -> tuple[float, tupl
 
 
 def derivada(c: Curvas, cual: str, aj: Ajustes, magnitud: str = "M") -> Derivada:
-    """dM/dH de la rama (con `magnitud` = "B", dB/dH: B contra el campo interno, solo pastilla): diferencias centradas (np.gradient) sobre M cruda y sobre M suavizada.
+    """dM/dH de la rama (con `magnitud` = "B", dB/dH, solo pastilla): diferencias centradas (np.gradient)
+    sobre los datos y sobre H y M suavizados.
 
     Suavizado Savitzky–Golay: en cada punto ajusta un polinomio de grado `aj.orden_sg` a los
-    `aj.ventana_sg` puntos centrados ahí y toma su valor. Ventana 0 = sin suavizar. La rama se ordena
+    `aj.ventana_sg` puntos centrados ahí y toma su valor. Se aplica igual a H y a M: el paso de H varía
+    de un punto a otro y, si solo se suaviza M, esa variación pasa a la derivada como ruido. Ventana 0 =
+    sin suavizar. La rama se ordena
     de menor a mayor H. En los extremos el campo da la vuelta y casi no cambia entre puntos: ahí dM/dH
-    se dispara sin significado. Por eso se quitan los puntos con |H| > `aj.extremos_dmdh` % de Hmáx y
+    se dispara sin significado. Por eso se quitan los puntos con |H| > `aj.extremos_dmdh` % de H_máx y
     los que están a menos de un cuarto del paso típico del anterior. El pico y sus anchos (desde 0 y
     desde la base) se buscan en la suavizada; también los demás picos, con prominencia (altura sobre
-    su base) ≥ `aj.prominencia_picos` % del mayor. d²M/dH²: diferencias centradas de la suavizada.
+    su base) ≥ `aj.prominencia_picos` % del mayor. dB/dH = 1 + 4π dM/dH se apoya en 1: ese % se toma de
+    la altura del pico sobre su base (en dM/dH, desde 0) y no se calcula el ancho desde 0 (nan). d²M/dH²: diferencias centradas de la
+    suavizada respecto de H suavizado.
     """
     ventana, orden = aj.ventana_sg, aj.orden_sg
     if magnitud == "B":
         if c.B is None:
             raise ValueError("faltan el diámetro y el espesor de la pastilla")
         s_ = getattr(c.tramos, cual)
-        H, M = c.H_aplicado[s_], c.B[s_]
+        H, M = c.H[s_], c.B[s_]
     else:
         H, M = _rama(c, cual)
     o = np.argsort(H)
@@ -569,21 +569,24 @@ def derivada(c: Curvas, cual: str, aj: Ajustes, magnitud: str = "M") -> Derivada
     cruda = np.gradient(M, H)
     if ventana and ventana > orden + 1:
         v = ventana + (ventana + 1) % 2  # impar
-        suave = np.gradient(savgol_filter(M, v, orden), H)
+        H_suave = savgol_filter(H, v, orden)
+        suave = np.gradient(savgol_filter(M, v, orden), H_suave)
     else:
-        suave = cruda
+        H_suave, suave = H, cruda
     i = int(np.argmax(suave))
-    todos, _ = find_peaks(suave, prominence=aj.prominencia_picos / 100 * suave[i])
-    bordes = _ancho_medio(H, suave, i)
     base, bordes_base = _ancho_desde_base(H, suave, i)
-    return Derivada(H, cruda, suave, np.gradient(suave, H), float(H[i]), float(suave[i]),
+    es_b = magnitud == "B"
+    bordes = (math.nan, math.nan) if es_b else _ancho_medio(H, suave, i)
+    altura_ref = suave[i] - base if es_b else suave[i]
+    todos, _ = find_peaks(suave, prominence=aj.prominencia_picos / 100 * altura_ref)
+    return Derivada(H, cruda, suave, np.gradient(suave, H_suave), float(H[i]), float(suave[i]),
                     bordes[1] - bordes[0], bordes, base, bordes_base[1] - bordes_base[0], bordes_base,
                     tuple(float(H[k]) for k in todos))
 
 
 # ------------------------------------------------- ajuste del pico de dM/dH
 # Todas con: A = altura del pico sobre el fondo, x0 = centro (H del máximo), w = ancho a media altura (Oe),
-# c = fondo constante. Se ajustan a la dM/dH cruda (sin suavizar) de cada rama.
+# c = fondo constante. Se ajustan a la dM/dH de los datos (sin suavizar) de cada rama.
 
 def _gauss(x, a, x0, w, c):
     """Gaussiana: A·exp(−4 ln2 (x − x0)²/w²) + c."""
@@ -610,18 +613,20 @@ FUNCIONES_PICO = {"ninguno": "Ninguno", "gauss": "Gaussiana", "lorentz": "Lorent
 
 
 class AjustePico(NamedTuple):
-    """Ajuste de una función al pico de dM/dH de una rama."""
+    """Ajuste de una función al pico de dM/dH (o dB/dH) de una rama."""
     funcion: str
     valores: dict  # centro (Oe), ancho (Oe, a media altura), altura, fondo y, según la función, eta o sigma
     errores: dict  # error estándar de cada uno (de la covarianza del ajuste); nan si no se puede
     H: np.ndarray  # puntos usados
+    datos: np.ndarray  # dM/dH de los datos (sin suavizar) en esos puntos
     modelo: np.ndarray  # la función ajustada en esos puntos
     rms: float  # raíz del promedio de (dM/dH medida − modelo)²
 
 
 def ajuste_pico(d: Derivada, funcion: str) -> AjustePico:
-    """Ajusta `funcion` (clave de FUNCIONES_PICO) a la dM/dH cruda de la rama, por mínimos cuadrados no
-    lineales (`curve_fit`). Valores iniciales: el pico, su ancho desde 0 y la base de la suavizada.
+    """Ajusta `funcion` (clave de FUNCIONES_PICO) a la dM/dH de los datos (sin suavizar) de la rama, por mínimos cuadrados no
+    lineales (`curve_fit`). Valores iniciales: el pico, su ancho desde 0 (en dB/dH, desde la base)
+    y la base de la suavizada.
 
     Log-normal: solo está definida de un lado de H = 0; se ajusta en x = |H| con los puntos del lado del
     pico (rama descendente: H < 0). Su centro es el máximo, x = e^μ, y su ancho a media altura
@@ -629,7 +634,7 @@ def ajuste_pico(d: Derivada, funcion: str) -> AjustePico:
     H, y = d.H, d.cruda
     ok = np.isfinite(y)
     H, y = H[ok], y[ok]
-    a0, x0, w0, c0 = d.altura - d.base, d.pico, max(d.fwhm, 1.0), d.base
+    a0, x0, w0, c0 = d.altura - d.base, d.pico, max(d.fwhm if math.isfinite(d.fwhm) else d.fwhm_base, 1.0), d.base
     if funcion == "lognormal":
         signo = 1.0 if d.pico > 0 else -1.0
         lado = signo * H > 0
@@ -659,7 +664,7 @@ def ajuste_pico(d: Derivada, funcion: str) -> AjustePico:
         valores = dict(zip(nombres, map(float, par)))
         errores = dict(zip(nombres, map(float, err)))
         modelo = f(H, *par)
-    return AjustePico(funcion, valores, errores, H, modelo, float(np.sqrt(np.mean((y - modelo) ** 2))))
+    return AjustePico(funcion, valores, errores, H, y, modelo, float(np.sqrt(np.mean((y - modelo) ** 2))))
 
 
 def _ley_a(H, ms, b, chi):
@@ -721,7 +726,7 @@ def ley_aproximacion(c: Curvas, h_min: float, modelo: str) -> LeyAproximacion:
 
 
 def producto_energia(c: Curvas):
-    """Pastilla: (Hc, (BH)máx, H y B del punto) con el campo aplicado (el medido).
+    """Pastilla: (Hc, (BH)máx, H y B del punto).
 
     Hc: H donde B = 0 (interpolación entre los dos puntos vecinos), promedio de |H| en las dos ramas.
     (BH)máx: máximo de −B·H en el 2.º cuadrante de la rama descendente (−Hc ≤ H ≤ 0), con B
@@ -733,9 +738,9 @@ def producto_energia(c: Curvas):
     hc = []
     for cual in ("descendente", "ascendente"):
         s = getattr(c.tramos, cual)
-        hc.append(abs(interseccion(c.B[s], c.H_aplicado[s], 2).valor))
+        hc.append(abs(interseccion(c.B[s], c.H[s], 2).valor))
     s = c.tramos.descendente
-    H, B = c.H_aplicado[s], c.B[s]
+    H, B = c.H[s], c.B[s]
     o = np.argsort(H)
     h_b0 = interseccion(B, H, 2).valor  # rama descendente: B = 0 en H = −Hc
     if not math.isfinite(h_b0) or h_b0 >= 0:
@@ -764,7 +769,7 @@ def parametros(c: Curvas, mu: Muestra, aj: Ajustes) -> dict[str, float]:
     p["h_irr"] = irreversibilidad(c, aj, p["m_max"]).h_irr(aj.criterio_irr)
     p["h_irr_mitad"] = h_irr_con_limite(c, aj, p["m_max"], 0.5)  # tolerancia a la mitad
     p["h_irr_doble"] = h_irr_con_limite(c, aj, p["m_max"], 2.0)  # tolerancia al doble
-    # pendiente dM/dH en Hci: la recta local es H = a + b·M, así que dM/dH = 1/b
+    # pendiente dM/dH en H_ci: la recta local es H = a + b·M, así que dM/dH = 1/b
     pend = (abs(1 / hc_d.pendiente) + abs(1 / hc_a.pendiente)) / 2
     p["pendiente_hc"] = pend
     p["s_estrella"] = 1 - p["mr"] / (p["hci"] * pend)
@@ -785,36 +790,75 @@ def parametros(c: Curvas, mu: Muestra, aj: Ajustes) -> dict[str, float]:
     return p
 
 
-# Clave, nombre claro, unidad ("M" = la de la magnetización; "M·Oe", "M/Oe": derivadas de esa).
+# Clave, nombre en la ventana (en palabras), unidad ("M" = la de la magnetización; "M·Oe", "M/Oe": derivadas de esa).
 PARAMETROS = (
-    ("m_max", "M a campo máximo, M(Hmáx)", "M"),
-    ("h_max", "Campo máximo, Hmáx", "Oe"),
-    ("mr", "Remanencia, Mr", "M"),
-    ("hci", "Coercitividad intrínseca, Hci (M = 0)", "Oe"),
-    ("mr_mmax", "Mr / M(Hmáx)", ""),
-    ("h_irr", "Campo de irreversibilidad, H_irr", "Oe"),
-    ("pendiente_hc", "Pendiente dM/dH en Hci", "M/Oe"),
-    ("s_estrella", "Qué tan abrupta es la inversión en Hc, S*", ""),
-    ("dh3", "Campo para invertir de +Mr/2 a −Mr/2, dH3", "Oe"),
-    ("sfd3", "1 − dH3/Hci, SFD3", ""),
+    ("m_max", "M a campo máximo", "M"),
+    ("h_max", "Campo máximo", "Oe"),
+    ("mr", "Remanencia", "M"),
+    ("hci", "Coercitividad intrínseca (M = 0)", "Oe"),
+    ("mr_mmax", "Remanencia / M a campo máximo", ""),
+    ("h_irr", "Campo de irreversibilidad", "Oe"),
+    ("pendiente_hc", "Pendiente dM/dH en la coercitividad intrínseca", "M/Oe"),
+    ("s_estrella", "Cuadratura de la coercitividad, S*", ""),
+    ("dh3", "Ancho entre M = +Mᵣ/2 y −Mᵣ/2, ΔH₃", "Oe"),
+    ("sfd3", "SFD3", ""),
     ("pico_dmdh", "Pico de dM/dH (rama descendente)", "Oe"),
     ("fwhm_dmdh", "Ancho a media altura del pico de dM/dH, desde 0", "Oe"),
-    ("dh_hci", "Ancho del pico desde 0 / Hci", ""),
+    ("dh_hci", "Ancho del pico desde 0 / coercitividad intrínseca", ""),
     ("fwhm_base_dmdh", "Ancho a media altura del pico de dM/dH, desde la base", "Oe"),
-    ("dh_base_hci", "Ancho del pico desde la base / Hci", ""),
+    ("dh_base_hci", "Ancho del pico desde la base / coercitividad intrínseca", ""),
     ("n_picos", "Picos en dM/dH (prominencia ≥ la mínima)", ""),
-    ("area", "Área del ciclo (pérdida por histéresis)", "M·Oe"),
+    ("area", "Área del ciclo", "M·Oe"),
     ("chi_i", "Susceptibilidad inicial, χᵢ", "M/Oe"),
     ("m0", "M en el primer punto, M₀", "M"),
     ("h0", "Campo en el primer punto, H₀", "Oe"),
-    ("m0_mr", "M₀ / Mr", ""),
+    ("m0_mr", "M₀ / remanencia", ""),
     ("hc_corrimiento", "Corrimiento horizontal del ciclo", "Oe"),
     ("mr_corrimiento", "Corrimiento vertical del ciclo", "M"),
     ("N", "Factor desmagnetizante, N", ""),
     ("densidad", "Densidad de la pastilla (masa / volumen)", "g/cm³"),
-    ("hc_b", "Coercitividad Hc (B = 0)", "Oe"),
-    ("bhmax", "Producto de energía, (BH)máx", "MGOe"),
+    ("hc_b", "Coercitividad (B = 0)", "Oe"),
+    ("bhmax", "Producto de energía máximo", "MGOe"),
 )
+# Nombre en los archivos .csv, con el símbolo en texto simple. Los que faltan: igual que en la ventana.
+NOMBRES_ARCHIVO = {
+    "m_max": "M a campo máximo, M(H_máx)",
+    "h_max": "Campo máximo, H_máx",
+    "mr": "Remanencia, M_r",
+    "hci": "Coercitividad intrínseca (M = 0), H_ci",
+    "mr_mmax": "M_r / M(H_máx)",
+    "h_irr": "Campo de irreversibilidad, H_irr",
+    "pendiente_hc": "Pendiente dM/dH en H_ci",
+    "dh3": "Ancho entre M = +M_r/2 y −M_r/2, dH3",
+    "sfd3": "SFD3 = 1 − dH3/H_ci",
+    "dh_hci": "Ancho del pico desde 0 / H_ci",
+    "dh_base_hci": "Ancho del pico desde la base / H_ci",
+    "chi_i": "Susceptibilidad inicial, chi_i",
+    "m0": "M en el primer punto, M_0",
+    "h0": "Campo en el primer punto, H_0",
+    "m0_mr": "M_0 / M_r",
+    "hc_b": "Coercitividad (B = 0), H_c",
+    "bhmax": "Producto de energía máximo, (BH)_máx",
+}
+# Nombres de versiones anteriores → clave, para abrir análisis guardados con ellos.
+NOMBRES_ANTERIORES = {
+    "M a campo máximo, M(Hmáx)": "m_max",
+    "Campo máximo, Hmáx": "h_max",
+    "Remanencia, Mr": "mr",
+    "Coercitividad intrínseca, Hci (M = 0)": "hci",
+    "Mr / M(Hmáx)": "mr_mmax",
+    "Campo de irreversibilidad, H_irr": "h_irr",
+    "Pendiente dM/dH en Hci": "pendiente_hc",
+    "Qué tan abrupta es la inversión en Hc, S*": "s_estrella",
+    "Campo para invertir de +Mr/2 a −Mr/2, dH3": "dh3",
+    "1 − dH3/Hci, SFD3": "sfd3",
+    "Ancho del pico desde 0 / Hci": "dh_hci",
+    "Ancho del pico desde la base / Hci": "dh_base_hci",
+    "Área del ciclo (pérdida por histéresis)": "area",
+    "M₀ / Mr": "m0_mr",
+    "Coercitividad Hc (B = 0)": "hc_b",
+    "Producto de energía, (BH)máx": "bhmax",
+}
 SOLO_PASTILLA = {"N", "densidad", "hc_b", "bhmax"}
 # Símbolo compacto de cada parámetro para la tabla de la imagen (notación matemática de matplotlib).
 SIMBOLOS_PARAMETRO = {
@@ -945,9 +989,14 @@ class Estilo(NamedTuple):
     titulo_y: str = ""
     paso_x: float = 0.0  # intervalo entre marcas principales; 0 = automático
     paso_y: float = 0.0
+    x_min: float | None = None  # rango de los ejes; None = automático
+    x_max: float | None = None
+    y_min: float | None = None
+    y_max: float | None = None
     largo_tick: float = 5.0
     ancho_borde: float = 1.0
     ver_leyenda: bool = True
+    ver_nombre: bool = False  # pestañas de indicadores: nombre de la muestra arriba del gráfico
     ver_ejes_cero: bool = True  # rectas H = 0 y M = 0
     ver_inicial: bool = True  # dibujar el tramo inicial (mismo estilo que el ciclo)
     filas: int = 1  # filas de paneles (se agregan las que hagan falta)
@@ -979,7 +1028,7 @@ class Estilo(NamedTuple):
     asc_simbolo: str = "ninguno"
     asc_tam: float = 3.0
     # dM/dH (Derivadas y pestaña dM/dH): la de los datos y la suavizada, cada una con su estilo.
-    # Color vacío = color de la muestra (en la pestaña dM/dH, el de «Colores»).
+    # Color vacío = color de la muestra (en las pestañas dM/dH y dB/dH: gris los datos, azul la suavizada).
     dat_ver: bool = True
     dat_color: str = ""
     dat_linea: str = "continua"
@@ -997,8 +1046,8 @@ class Estilo(NamedTuple):
 SIMBOLOS = {"ninguno": "", "círculo": "o", "cuadrado": "s", "triángulo": "^", "rombo": "D"}
 TIPOS_LINEA = {"continua": "-", "discontinua": "--", "punteada": ":", "punto y raya": "-.", "sin línea": ""}
 RAMAS = {"inicial": "ini", "descendente": "desc", "ascendente": "asc"}  # tramo de Tramos → prefijo en Estilo
-VISTAS = {"ciclo": "Ciclo M(H)", "derivada": "dM/dH (distribución de campos de inversión)",
-          "aplicado": "Ciclo con el campo aplicado (sin corregir)", "bh": "B(H) y (BH)máx (pastilla)"}
+VISTAS = {"ciclo": "Ciclo M(H)", "derivada": "dM/dH",
+          "bh": "B(H) y (BH)máx (pastilla)"}
 
 
 class Serie(NamedTuple):
@@ -1022,6 +1071,23 @@ def _ejes_bonitos(ax, e: Estilo) -> None:
         ax.xaxis.set_major_locator(_Paso(e.paso_x))
     if e.paso_y > 0:
         ax.yaxis.set_major_locator(_Paso(e.paso_y))
+
+
+def aplicar_rango(ejes: list, e: Estilo) -> None:
+    """Rango de los ejes elegido en el estilo (None: automático). El horizontal vale para todos los paneles;
+    el vertical, para los que tienen el mismo título vertical que el primero (la misma magnitud). Si el
+    mínimo no es menor que el máximo, ese eje queda como estaba."""
+    for ax in ejes:
+        limites = [(ax.get_xlim, ax.set_xlim, e.x_min, e.x_max)]
+        if ax.get_ylabel() == ejes[0].get_ylabel():
+            limites.append((ax.get_ylim, ax.set_ylim, e.y_min, e.y_max))
+        for leer_lim, poner, lo, hi in limites:
+            if lo is None and hi is None:
+                continue
+            a, b = leer_lim()
+            a, b = a if lo is None else lo, b if hi is None else hi
+            if a < b:
+                poner(a, b)
 
 
 def formato(e: Estilo, color: str, rama: str | None = None) -> dict:
@@ -1171,25 +1237,32 @@ def margenes_ajustados(fig: Figure, rect: tuple) -> None:
     fig._margenes = (clave, {k: getattr(sp, k) for k in ("left", "right", "bottom", "top", "wspace", "hspace")})
 
 
+def con_curva_arriba(vista: str, extras: tuple) -> bool:
+    """True si cada panel de derivadas lleva encima su curva: M(H) sobre dM/dH ("mh") o B(H) sobre dB/dH ("bh")."""
+    return (vista == "derivada" and "mh" in extras) or (vista == "dbdh" and "bh" in extras)
+
+
 def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
                     anotaciones: list[Anotacion] = (), tabla: TablaImagen | None = None,
                     extras: tuple = ()) -> list:
     """Dibuja las series en sus paneles (grilla de filas × columnas del estilo). Devuelve los ejes.
 
-    Vistas: "ciclo" (M contra H; en pastilla, H interno), "aplicado" (M contra H aplicado), "bh" (B contra
-    H interno), "derivada" (dM/dH), "dbdh" (dB/dH) y "segunda" (d²M/dH², de la dM/dH suavizada).
-    `extras`, solo en "derivada": "mh" pone arriba de cada panel su M(H), pegado y con el mismo eje H.
+    Vistas: "ciclo" (M contra H), "bh" (B contra H), "derivada" (dM/dH), "dbdh" (dB/dH) y "segunda" (d²M/dH², de la dM/dH suavizada).
+    `extras`: "mh" pone sobre cada panel de "derivada" su M(H); "bh", sobre cada uno de "dbdh" su B(H), pegados
+    y con el mismo eje H (`con_curva_arriba`).
 
     Con `e.comun_x`, los paneles de cada columna comparten el eje horizontal y van pegados: solo el de
     abajo lleva números y título de ese eje. Con `e.comun_y`, lo mismo por filas con el eje vertical
     (números y título solo en el de la izquierda). Para que no se encimen los números en la unión, se
     quita la marca extrema de cada panel interior.
+
+    En "bh" y "dbdh", una pastilla sin diámetro o espesor no se dibuja: el panel lo indica.
     """
     fig.clear()
     paneles = sorted({s.panel for s in series}) or [1]
     filas, cols = grilla(len(paneles), e)
     ejes, en = [], {}
-    con_mh = vista == "derivada" and "mh" in extras
+    con_mh = con_curva_arriba(vista, extras)
     rejilla = fig.add_gridspec(filas, cols) if con_mh else None
     for k, pnum in enumerate(paneles):
         fila, col = divmod(k, cols)
@@ -1199,7 +1272,7 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
         if e.comun_y and col > 0:
             compartir["sharey"] = en[(fila, 0)]
         ax_m = None
-        if con_mh:  # M(H) arriba y dM/dH abajo, pegados
+        if con_mh:  # M(H) o B(H) arriba y su derivada abajo, pegados
             sub = rejilla[fila, col].subgridspec(2, 1, hspace=0)
             ax = fig.add_subplot(sub[1], **compartir)
             ax_m = fig.add_subplot(sub[0], sharex=ax)
@@ -1209,13 +1282,14 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
             ax = fig.add_subplot(filas, cols, k + 1, **compartir)
         en[(fila, col)] = ax
         _ejes_bonitos(ax, e)
-        unidades = set()
+        unidades, sin_medidas = set(), []
         for s in (s for s in series if s.panel == pnum):
             c = s.curvas
             unidades.add(c.unidad)
+            if vista in ("bh", "dbdh") and c.B is None:
+                sin_medidas.append(s.nombre)
+                continue
             if vista in ("derivada", "dbdh"):
-                if vista == "dbdh" and c.B is None:
-                    continue
                 nombre = s.nombre
                 for cual in ("descendente", "ascendente"):
                     d = derivada(c, cual, s.aj, "B" if vista == "dbdh" else "M")
@@ -1224,22 +1298,20 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
                             ax.plot(d.H, y, label=nombre, **formato_grupo(e, p_, s.color))
                             nombre = None  # el nombre de la muestra, una sola vez en la leyenda
                 if ax_m is not None:
-                    _ramas(ax_m, c.H, c.M, c.tramos, s.color, e, None)
+                    _ramas(ax_m, c.H, c.B if vista == "dbdh" else c.M, c.tramos, s.color, e, None)
             elif vista == "segunda":
                 for cual in ("descendente", "ascendente"):
                     d = derivada(c, cual, s.aj)
                     _trazo(ax, d.H, d.segunda, s.color, e, cual,
                            label=s.nombre if cual == "descendente" else None)
-            elif vista == "bh" and c.B is not None:
-                _ramas(ax, c.H_aplicado, c.B, c.tramos, s.color, e, s.nombre)
+            elif vista == "bh":
+                _ramas(ax, c.H, c.B, c.tramos, s.color, e, s.nombre)
                 pe = producto_energia(c)
                 if pe and math.isfinite(pe[1]):
                     ax.add_patch(_rectangulo(pe[2], pe[3], s.color))
             else:
-                H = c.H_aplicado if vista == "aplicado" else c.H
-                _ramas(ax, H, c.M, c.tramos, s.color, e, s.nombre)
+                _ramas(ax, c.H, c.M, c.tramos, s.color, e, s.nombre)
         u = " / ".join(sorted(unidades)) or "emu"
-        tx = {"aplicado": "H aplicado (Oe)", "bh": "H aplicado (Oe)", "dbdh": "H aplicado (Oe)"}.get(vista, "H (Oe)")
         ty = {"derivada": r"$\dfrac{dM}{dH}$" + f" ({u}/Oe)", "bh": "B (G)",
               "dbdh": r"$\dfrac{dB}{dH}$" + " (G/Oe)",
               "segunda": r"$\dfrac{d^2M}{dH^2}$" + f" ({u}/Oe²)"}.get(vista, f"M ({u})")
@@ -1247,7 +1319,7 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
         if e.comun_x and not abajo:
             ax.tick_params(labelbottom=False)
         else:
-            ax.set_xlabel(e.titulo_x or tx, fontsize=e.fuente)
+            ax.set_xlabel(e.titulo_x or "H (Oe)", fontsize=e.fuente)
         if e.comun_y and col > 0:
             ax.tick_params(labelleft=False)
         else:
@@ -1258,13 +1330,23 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
         if e.comun_y and col > 0 and not isinstance(ax.xaxis.get_major_locator(), _SinExtremo):
             ax.xaxis.set_major_locator(_SinExtremo(ax.xaxis.get_major_locator(), "inferior"))
         if ax_m is not None:
-            ax_m.set_ylabel(f"M ({u})", fontsize=e.fuente)
+            ax_m.set_ylabel("B (G)" if vista == "dbdh" else f"M ({u})", fontsize=e.fuente)
         if e.ver_ejes_cero:
             for a in (ax, ax_m):
                 if a is not None:
                     a.axhline(0, color="#999", lw=0.6, zorder=0)
                     a.axvline(0, color="#999", lw=0.6, zorder=0)
         nombres = [s.nombre for s in series if s.panel == pnum]
+        if sin_medidas:
+            aviso = "Faltan el diámetro y el espesor de la pastilla"
+            if len(sin_medidas) == len(nombres):
+                ax.text(0.5, 0.5, aviso + ".", ha="center", va="center", transform=ax.transAxes)
+            elif e.ver_leyenda:  # en la leyenda, que se ubica donde no tapa las curvas
+                for nombre in sin_medidas:
+                    ax.plot([], [], ls="none", label=f"{nombre}\n(faltan el diámetro y el espesor)")
+            else:
+                ax.text(0.03, 0.03, aviso + ":\n" + "\n".join(sin_medidas), va="bottom", transform=ax.transAxes,
+                        fontsize=e.fuente * 0.7)
         arriba = ax_m if ax_m is not None else ax  # el nombre va en el panel de arriba
         if e.ver_leyenda and len(nombres) == 1:
             if e.comun_x and filas > 1:  # paneles pegados: el nombre va adentro, arriba a la izquierda
@@ -1274,6 +1356,7 @@ def dibujar_paneles(fig: Figure, series: list[Serie], vista: str, e: Estilo,
         elif e.ver_leyenda and ax.get_legend_handles_labels()[0]:
             ax.legend(frameon=False, fontsize=e.fuente * 0.75)
         ejes.append(ax)
+    aplicar_rango(ejes, e)
     with warnings.catch_warnings():  # con paneles muy chicos no entra todo: queda como está
         warnings.simplefilter("ignore")
         abajo = alto_tabla(tabla, e) / fig.get_figheight()  # franja reservada para la tabla
@@ -1303,19 +1386,6 @@ def tamano_figura(series: list[Serie], e: Estilo, tabla: TablaImagen | None = No
     filas, cols = grilla(len({s.panel for s in series}) or 1, e)
     alto = e.alto_cm * (2 if doble_alto else 1)
     return cols * e.ancho_cm / 2.54, filas * alto / 2.54 + alto_tabla(tabla, e)
-
-
-def guardar_figura(ruta, series, vista, e: Estilo, limites=None, anotaciones=(), tabla=None) -> Path:
-    """Guarda el gráfico; `limites` = [(xlim, ylim) por panel] para guardar la zona con zoom;
-    `tabla`: tabla de parámetros debajo (los paneles mantienen su tamaño)."""
-    fig = Figure(figsize=tamano_figura(series, e, tabla))
-    ejes = dibujar_paneles(fig, series, vista, e, anotaciones, tabla)
-    for ax, lim in zip(ejes, limites or []):
-        if lim:
-            ax.set_xlim(lim[0])
-            ax.set_ylim(lim[1])
-    fig.savefig(ruta, dpi=e.ppp, facecolor="white")
-    return Path(ruta)
 
 
 # ------------------------------------------------- figura combinada
@@ -1427,12 +1497,13 @@ def poner_color(a, color: str) -> None:
 
 
 def elementos(fig: Figure) -> dict[str, str]:
-    """Elementos que se pueden recolorear: nombre → color actual (en el orden en que se dibujaron)."""
+    """Elementos que se recolorean en «Colores»: nombre → color actual (en el orden en que se dibujaron). Las
+    curvas de CURVAS_DERIVADA no están: su color se elige con el resto de su estilo."""
     hallados = {}
     for ax in fig.axes:
         for a in ax.get_children():
             nombre = nombre_elemento(a)
-            if nombre and nombre not in hallados:
+            if nombre and nombre not in hallados and nombre not in CURVAS_DERIVADA:
                 color = color_de(a)
                 if color:
                     hallados[nombre] = color
@@ -1462,13 +1533,16 @@ def _alinear_titulo_comun(fig: Figure, ejes: list) -> None:
 
 
 def dibujar_indicador(fig: Figure, contenido, e: Estilo, colores: dict | None = None, anotaciones=(),
-                      vista: str = "", tabla: TablaImagen | None = None) -> list:
+                      vista: str = "", tabla: TablaImagen | None = None, nombre_muestra: str = "") -> list:
     """Dibuja el gráfico de un indicador: `contenido(fig)` arma las curvas; después se aplican el
     aspecto del estilo (letra, marcas, marco, intervalo entre marcas, títulos, leyenda, rectas H = 0
     y M = 0, relación alto/ancho si hay un solo panel), los colores elegidos (nombre → color), la tabla
-    debajo y las anotaciones de esta vista (panel = número de eje, desde 1). Devuelve los ejes."""
+    debajo y las anotaciones de esta vista (panel = número de eje, desde 1). Con `e.ver_nombre`,
+    `nombre_muestra` va arriba del primer panel. Devuelve los ejes."""
+    colores = {k: v for k, v in (colores or {}).items() if k not in CURVAS_DERIVADA}
     fig.clear()
     contenido(fig)
+    aplicar_rango([ax for ax in fig.axes if not getattr(ax, "_gemelo", False)], e)
     for ax in fig.axes:  # dM/dH de los datos y suavizada: estilo propio de cada una (ver Estilo)
         for linea in list(ax.lines):
             p = CURVAS_DERIVADA.get(linea.get_gid())
@@ -1526,6 +1600,9 @@ def dibujar_indicador(fig: Figure, contenido, e: Estilo, colores: dict | None = 
                     m2, t2 = gemelo.get_legend_handles_labels()
                     manijas, textos = manijas + m2, textos + t2
                 ax.legend(manijas, textos, frameon=False, fontsize=e.fuente * 0.75, loc=lugar)
+    if e.ver_nombre and nombre_muestra and ejes:
+        titulo = ejes[0].get_title()  # p. ej. «rama descendente»: queda debajo del nombre
+        ejes[0].set_title(nombre_muestra + (f"\n{titulo}" if titulo else ""), fontsize=e.fuente * 0.8)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         abajo = alto_tabla(tabla, e) / fig.get_figheight()
@@ -1563,7 +1640,7 @@ def _lazo(c: Curvas):
 
 
 def dibujar_intersecciones(fig: Figure, c: Curvas, aj: Ajustes) -> None:
-    """Ciclo con los puntos usados en cada ajuste local de Mr y Hci."""
+    """Ciclo con los puntos usados en cada ajuste local de M_r y H_ci."""
     ax = _uno(fig, "$H$ (Oe)", f"$M$ ({c.unidad})")
     ax.plot(*_lazo(c), ".", ms=2, color=GRIS)
     for cual, color in (("descendente", "#1f77b4"), ("ascendente", "#d62728")):
@@ -1581,8 +1658,8 @@ def dibujar_intersecciones(fig: Figure, c: Curvas, aj: Ajustes) -> None:
 
 
 def dibujar_mr_hci(fig: Figure, c: Curvas, p: dict, aj: Ajustes) -> None:
-    """Ciclo, puntos de cada ajuste local, valor en cada intersección, tangente en −Hci (rama descendente)
-    y campos en M = ±Mr/2. Vista inicial: |H| ≤ 3·Hci."""
+    """Ciclo, puntos de cada ajuste local, valor en cada intersección, tangente en −H_ci (rama descendente)
+    y campos en M = ±M_r/2. Vista inicial: |H| ≤ 3·H_ci."""
     ax = _uno(fig, "$H$ (Oe)", f"$M$ ({c.unidad})")
     ax.plot(*_lazo(c), color=GRIS, lw=0.8, zorder=1, gid="ciclo")
     cr = intersecciones(c, aj.puntos_interseccion)
@@ -1602,7 +1679,7 @@ def dibujar_mr_hci(fig: Figure, c: Curvas, p: dict, aj: Ajustes) -> None:
     if all(math.isfinite(v) for v in (hc, mr, pend)) and pend:
         x = np.linspace(-hc - mr / pend, -hc + mr / pend, 2)
         ax.plot(x, pend * (x + hc), color="#2ca02c", lw=1.3, label=r"tangente en $-H_{ci}$ (pendiente media)",
-                gid="tangente en −Hci")
+                gid="Tangente (S*)")
         for k, signo in ((cr.mitad_mas, 1), (cr.mitad_menos, -1)):
             ax.plot(k.valor, signo * mr / 2, "D", ms=6, color="#9467bd", zorder=4,
                     label=r"$M = \pm M_r/2$ (rama descendente)" if signo == 1 else None, gid="M = ±Mᵣ/2")
@@ -1613,14 +1690,14 @@ def dibujar_mr_hci(fig: Figure, c: Curvas, p: dict, aj: Ajustes) -> None:
 
 
 def dibujar_bh_muestra(fig: Figure, c: Curvas) -> None:
-    """Pastilla: B contra el campo aplicado y el rectángulo del (BH)máx."""
-    ax = _uno(fig, "$H$ aplicado (Oe)", "$B$ (G)")
+    """Pastilla: B contra H y el rectángulo del (BH)máx."""
+    ax = _uno(fig, "$H$ (Oe)", "$B$ (G)")
     if c.B is None:
         ax.text(0.5, 0.5, "Faltan el diámetro y el espesor de la pastilla.", ha="center",
                 transform=ax.transAxes)
         return
     s = slice(c.tramos.descendente.start, c.tramos.ascendente.stop)
-    ax.plot(c.H_aplicado[s], c.B[s], color="#1f77b4", lw=1.2, gid="B(H)")
+    ax.plot(c.H[s], c.B[s], color="#1f77b4", lw=1.2, gid="B(H)")
     pe = producto_energia(c)
     if pe and math.isfinite(pe[1]):
         r = _rectangulo(pe[2], pe[3], "#d62728")
@@ -1631,7 +1708,7 @@ def dibujar_bh_muestra(fig: Figure, c: Curvas) -> None:
 
 
 def dibujar_s_estrella(fig: Figure, c: Curvas, p: dict) -> None:
-    """Rama descendente, la tangente en −Hci y la recta de (0, Mr) a (−Hci, 0)."""
+    """Rama descendente, la tangente en −H_ci y la recta de (0, M_r) a (−H_ci, 0)."""
     ax = _uno(fig, "$H$ (Oe)", f"$M$ ({c.unidad})")
     H, M = _rama(c, "descendente")
     ax.plot(H, M, color="#1f77b4", lw=1.2, label="rama descendente")
@@ -1639,7 +1716,7 @@ def dibujar_s_estrella(fig: Figure, c: Curvas, p: dict) -> None:
     x = np.linspace(-hc - mr / pend, -hc + mr / pend, 2)
     ax.plot(x, pend * (x + hc), color="#d62728", lw=1.5, label=r"tangente en $-H_{ci}$")
     ax.plot([0, -hc], [mr, 0], color="#2ca02c", lw=1.5, ls="--", label=r"recta $(0, M_r)$ – $(-H_{ci}, 0)$")
-    # la tangente corta la recta M = Mr en H = −S*·Hci (por eso S* se lee en el gráfico)
+    # la tangente corta la recta M = M_r en H = −S*·H_ci (por eso S* se lee en el gráfico)
     ax.axhline(mr, color="#bbb", lw=0.6, ls=":")
     ax.plot(-p["s_estrella"] * hc, mr, "ko", label=r"la tangente llega a $M_r$ en $H = -S^*H_{ci}$")
     ax.set_xlim(-3 * hc, 2 * hc)
@@ -1648,7 +1725,7 @@ def dibujar_s_estrella(fig: Figure, c: Curvas, p: dict) -> None:
 
 
 def dibujar_sfd3(fig: Figure, c: Curvas, p: dict) -> None:
-    """Rama descendente con los campos donde M = +Mr/2 y M = −Mr/2."""
+    """Rama descendente con los campos donde M = +M_r/2 y M = −M_r/2."""
     ax = _uno(fig, "$H$ (Oe)", f"$M$ ({c.unidad})")
     H, M = _rama(c, "descendente")
     ax.plot(H, M, color="#1f77b4", lw=1.2)
@@ -1659,7 +1736,7 @@ def dibujar_sfd3(fig: Figure, c: Curvas, p: dict) -> None:
         ax.axhline(signo * mr / 2, color="#d62728", lw=0.6, ls=":")
     ax.set_xlim(-3 * p["hci"], 2 * p["hci"])
     ax.set_ylim(-1.3 * mr, 1.6 * mr)
-    ax.set_title(f"dH3 = {p['dh3']:.0f} Oe;  SFD3 = 1 − dH3/Hci = {p['sfd3']:.3f}", fontsize=10)
+    ax.set_title(rf"$\Delta H_3$ = {p['dh3']:.0f} Oe;  SFD3 = 1 − $\Delta H_3/H_{{ci}}$ = {p['sfd3']:.3f}", fontsize=10)
 
 
 def dibujar_area(fig: Figure, c: Curvas, p: dict) -> None:
@@ -1759,7 +1836,7 @@ def dibujar_chi(fig: Figure, c: Curvas, aj: Ajustes) -> None:
 
 
 def dibujar_derivada(fig: Figure, c: Curvas, aj: Ajustes) -> None:
-    """dM/dH de las dos ramas, cruda y suavizada, con el pico y su ancho a media altura."""
+    """dM/dH de las dos ramas, de los datos y suavizada, con el pico y su ancho a media altura."""
     ax = _uno(fig, "$H$ (Oe)", r"$\dfrac{dM}{dH}$" + f" ({c.unidad}/Oe)")
     for cual, color in (("descendente", "#1f77b4"), ("ascendente", "#d62728")):
         d = derivada(c, cual, aj)
@@ -1772,8 +1849,8 @@ def dibujar_derivada(fig: Figure, c: Curvas, aj: Ajustes) -> None:
 
 def dibujar_pico_dmdh(fig: Figure, c: Curvas, aj: Ajustes, magnitud: str = "M") -> None:
     """Pestaña dM/dH: un panel por rama (descendente arriba, ascendente abajo, mismo eje H) con dM/dH
-    cruda y suavizada, el pico, sus dos anchos a media altura (desde 0 y desde la base) y los demás picos.
-    Con `magnitud` = "B", lo mismo para dB/dH (pestaña dB/dH, pastilla)."""
+    de los datos y suavizada, el pico, sus dos anchos a media altura (desde 0 y desde la base) y los demás picos.
+    Con `magnitud` = "B", dB/dH (pestaña dB/dH, pastilla), sin el ancho desde 0."""
     fig.clear()
     if magnitud == "B" and c.B is None:
         ax = _uno(fig, "$H$ (Oe)", r"$\dfrac{dB}{dH}$")
@@ -1792,8 +1869,9 @@ def dibujar_pico_dmdh(fig: Figure, c: Curvas, aj: Ajustes, magnitud: str = "M") 
             ax.plot(otros, np.interp(otros, d.H, d.suave), "^", color="#9467bd", label="otros picos",
                     gid="Otros picos")
         ax.plot(d.pico, d.altura, "v", color="#d62728", label="pico", gid="Pico")
-        ax.plot(d.bordes, [d.altura / 2] * 2, color="#d62728", lw=2, label="ancho desde 0",
-                gid="Ancho desde 0")
+        if magnitud == "M":
+            ax.plot(d.bordes, [d.altura / 2] * 2, color="#d62728", lw=2, label="ancho desde 0",
+                    gid="Ancho desde 0")
         ax.plot(d.bordes_base, [(d.altura + d.base) / 2] * 2, color="#2ca02c", lw=2, ls="--",
                 label="ancho desde la base", gid="Ancho desde la base")
         ax.plot(d.bordes_base, [d.base] * 2, color="#2ca02c", lw=0.8, ls=":", label="base", gid="Base")
@@ -1807,7 +1885,7 @@ def dibujar_pico_dmdh(fig: Figure, c: Curvas, aj: Ajustes, magnitud: str = "M") 
         ax.set_ylabel(r"$\dfrac{dB}{dH}$" + " (G/Oe)" if magnitud == "B"
                       else r"$\dfrac{dM}{dH}$" + f" ({c.unidad}/Oe)")
         ax.set_title(f"rama {cual}", fontsize=10)
-    ejes[-1].set_xlabel(r"$H$ aplicado (Oe)" if magnitud == "B" else "$H$ (Oe)")
+    ejes[-1].set_xlabel("$H$ (Oe)")
     ejes[0].legend(frameon=False, fontsize=8, loc="upper right")
 
 
@@ -1862,7 +1940,7 @@ def dibujar_ley(fig: Figure, c: Curvas, aj: Ajustes) -> None:
         ar.yaxis.set_major_locator(MaxNLocator(nbins=3, prune="both"))
 
 
-# --------------------------------------------------------------- exportar
+# ----------------------------------------------------------------- tablas
 
 
 def filas_parametros(nombres: list[str], ps: list[dict], unidades: list[str]) -> list[dict]:
@@ -1870,19 +1948,28 @@ def filas_parametros(nombres: list[str], ps: list[dict], unidades: list[str]) ->
     filas = []
     for nombre, p, u in zip(nombres, ps, unidades):
         fila = {"muestra": nombre, "unidad_M": u}
-        for k, n, _ in PARAMETROS:
+        for k, _, _ in PARAMETROS:
             v = p.get(k, math.nan)
-            fila[f"{n} [{unidad_de(k, u)}]"] = "" if not math.isfinite(v) else f"{v:.6g}"
+            fila[f"{nombre_archivo(k)} [{unidad_de(k, u)}]"] = "" if not math.isfinite(v) else f"{v:.6g}"
         filas.append(fila)
     return filas
+
+
+# Tablas que dependen de los datos de la muestra o de los ajustes: si ya no corresponden, al guardar otra vez el
+# análisis se quita la de la vez anterior.
+TABLAS_OPTATIVAS = tuple(f"{t}_{r}" for t in ("dBdH", "ajuste_pico_dMdH", "ajuste_pico_dBdH")
+                         for r in ("descendente", "ascendente")) + ("alto_campo_modelo_A", "alto_campo_modelo_B")
 
 
 def tablas_muestra(c: Curvas, p: dict, aj: Ajustes) -> dict[str, tuple[list[str], list]]:
     """Las curvas calculadas de una muestra, para guardarlas como tablas: nombre del archivo →
     (títulos de las columnas, columnas). Las columnas de una tabla tienen el mismo largo.
 
-    - ciclo: cada punto medido, con su tramo, el campo aplicado y el usado, M corregida y B (pastilla).
-    - dMdH_descendente / dMdH_ascendente: dM/dH cruda y suavizada (`derivada`, ajustes de la sección dM/dH).
+    - ciclo: cada punto medido, con su tramo, H, M corregida y B (pastilla).
+    - dMdH_descendente / dMdH_ascendente: dM/dH de los datos y suavizada (`derivada`, ajustes de la sección
+      dM/dH) y d²M/dH². dBdH_…: lo mismo con B, sin la segunda (pastilla con diámetro y espesor).
+    - ajuste_pico_dMdH_… / ajuste_pico_dBdH_…: los puntos ajustados, la función y el residuo (`ajuste_pico`),
+      si hay una función elegida. Falta la de la rama que no se pudo ajustar.
     - irreversibilidad_deltaM: ΔM = M_desc − M_asc en la grilla común (`irreversibilidad`).
     - irreversibilidad_pendientes: (dM/dH)_desc − (dM/dH)_asc en su grilla.
     - alto_campo_modelo_A / _B: los puntos ajustados con la ley de aproximación (H < 0 dados vuelta),
@@ -1892,15 +1979,29 @@ def tablas_muestra(c: Curvas, p: dict, aj: Ajustes) -> dict[str, tuple[list[str]
     tramo = np.full(len(c.H), "", dtype=object)
     for nombre in ("inicial", "descendente", "ascendente"):
         tramo[getattr(c.tramos, nombre)] = nombre
-    cab = ["punto", "tramo", "H aplicado (Oe)", "H (Oe)", f"M ({u})"]
-    cols = [np.arange(1, len(c.H) + 1), tramo, c.H_aplicado, c.H, c.M]
+    cab = ["punto", "tramo", "H (Oe)", f"M ({u})"]
+    cols = [np.arange(1, len(c.H) + 1), tramo, c.H, c.M]
     if c.B is not None:
         cab, cols = cab + ["B (G)"], cols + [c.B]
     tablas = {"ciclo": (cab, cols)}
     for cual in ("descendente", "ascendente"):
-        d = derivada(c, cual, aj)
-        tablas[f"dMdH_{cual}"] = (["H (Oe)", f"dM/dH cruda ({u}/Oe)", f"dM/dH suavizada ({u}/Oe)",
-                                   f"d2M/dH2 de la suavizada ({u}/Oe2)"], [d.H, d.cruda, d.suave, d.segunda])
+        for y, uy in (("M", u),) + ((("B", "G"),) if c.B is not None else ()):
+            d = derivada(c, cual, aj, y)
+            nombre = f"d{y}/dH"
+            cab = ["H (Oe)", f"{nombre} de los datos ({uy}/Oe)", f"{nombre} suavizada ({uy}/Oe)"]
+            cols = [d.H, d.cruda, d.suave]
+            if y == "M":
+                cab, cols = cab + [f"d2M/dH2 de la suavizada ({u}/Oe2)"], cols + [d.segunda]
+            tablas[f"d{y}dH_{cual}"] = (cab, cols)
+            if aj.ajuste_pico in FUNCIONES_PICO and aj.ajuste_pico != "ninguno":
+                try:
+                    r = ajuste_pico(d, aj.ajuste_pico)
+                except (ValueError, RuntimeError):
+                    continue
+                f = FUNCIONES_PICO[aj.ajuste_pico].lower()
+                tablas[f"ajuste_pico_d{y}dH_{cual}"] = (
+                    ["H (Oe)", f"{nombre} de los datos ({uy}/Oe)", f"{f} ajustada ({uy}/Oe)",
+                     f"{nombre} de los datos − {f} ({uy}/Oe)"], [r.H, r.datos, r.modelo, r.datos - r.modelo])
     ir = irreversibilidad(c, aj, p["m_max"])
     tablas["irreversibilidad_deltaM"] = (["H (Oe)", f"ΔM = M_desc − M_asc ({u})"], [ir.H, ir.dM])
     tablas["irreversibilidad_pendientes"] = (
@@ -1932,16 +2033,98 @@ class PuntoComparacion(NamedTuple):
     params: dict  # parámetros de la muestra (`parametros`)
 
 
+def nombre_archivo(clave: str) -> str:
+    """Nombre del parámetro en los archivos .csv (con su símbolo en texto simple)."""
+    return NOMBRES_ARCHIVO.get(clave, NOMBRES[clave])
+
+
 def nombre_parametro(clave: str) -> str:
     """Nombre del parámetro en PARAMETROS."""
     return next(n for k, n, _ in PARAMETROS if k == clave)
 
 
+# ------------------------------------------------- metadatos de las figuras (.png)
+
+CAMPO_PNG = "Description"  # campo de texto del .png donde van
+
+
+def _linea(nombre: str, valor, unidad: str = "") -> str:
+    """«nombre (unidad) = valor», con punto decimal."""
+    return f"{nombre}{f' ({unidad})' if unidad else ''} = " + (f"{valor:.6g}" if isinstance(valor, float) else str(valor))
+
+
+def texto_ajustes(aj: Ajustes) -> list[str]:
+    """Los ajustes del cálculo, una línea cada uno. De las opciones, solo los valores que se usan."""
+    lineas = [_linea("Puntos de cada ajuste local en las intersecciones", aj.puntos_interseccion),
+              _linea("Criterio de H_irr", CRITERIOS_IRR[aj.criterio_irr])]
+    if aj.criterio_irr == "alto":
+        lineas += [_linea("Tolerancia de H_irr", float(aj.tol_irr_alto), "% de M(H_máx)"),
+                   _linea("Zona de campo alto para H_irr", float(aj.ventana_irr_alto), "Oe")]
+    else:
+        lineas += [_linea("Tolerancia de H_irr", float(aj.tol_irr_pendiente), "% del máximo de |dM/dH|")]
+    lineas += [_linea("Suavizado Savitzky–Golay: ventana", aj.ventana_sg, "puntos"),
+               _linea("Suavizado Savitzky–Golay: grado del polinomio", aj.orden_sg),
+               _linea("Campo máximo de la derivada", float(aj.extremos_dmdh), "% de H_máx"),
+               _linea("Prominencia mínima de los picos", float(aj.prominencia_picos), "%"),
+               _linea("Función ajustada al pico", FUNCIONES_PICO[aj.ajuste_pico]),
+               _linea("Puntos de la susceptibilidad inicial", aj.puntos_chi),
+               _linea("Campo mínimo de la ley de aproximación", float(aj.las_hmin), "Oe"),
+               _linea("Corrección de la deriva en el tiempo", "sí" if aj.corregir_deriva else "no"),
+               _linea("Contribución lineal de alto campo restada", "sí" if aj.corregir_pendiente else "no")]
+    if aj.corregir_pendiente:
+        lineas.append(_linea("Campo mínimo de la recta de alto campo", float(aj.h_corte), "Oe"))
+    return lineas
+
+
+def texto_muestra(archivo: str, mu: Muestra, unidad_M: str, p: dict) -> list[str]:
+    """Archivo, datos de la muestra y sus parámetros calculados (los que tienen valor), una línea cada uno."""
+    lineas = [_linea("Archivo", archivo)]
+    datos = [("Masa", mu.masa_mg, "mg")]
+    if mu.modo == "pastilla":
+        datos += [("Diámetro", mu.diametro_mm, "mm"), ("Espesor", mu.espesor_mm, "mm"),
+                  ("Dirección del campo", mu.direccion, "")]
+    lineas += [_linea(n, float(v) if isinstance(v, (int, float)) else v, u) for n, v, u in datos if v is not None]
+    return lineas + [_linea(nombre_archivo(k), float(p[k]), unidad_de(k, unidad_M)) for k, _, _ in PARAMETROS
+                     if math.isfinite(p.get(k, math.nan))]
+
+
+def texto_figura(grafico: str, bloques: list[tuple[str, list[str]]]) -> str:
+    """Metadatos de una figura: qué gráfico es, cuándo se guardó y un bloque «[título]» por muestra o ajuste."""
+    from datetime import datetime
+    partes = [_linea("Programa", "Analizador de ciclos VSM"), _linea("Gráfico", grafico),
+              _linea("Guardado", f"{datetime.now():%Y-%m-%d %H:%M}")]
+    for titulo, lineas in bloques:
+        partes += ["", f"[{titulo}]", *lineas]
+    return "\n".join(partes) + "\n"
+
+
 def rango_h_irr(p: dict) -> tuple[float, float]:
-    """(mínimo, máximo) de H_irr con la tolerancia a la mitad y al doble."""
-    v = [p.get("h_irr_mitad", math.nan), p.get("h_irr_doble", math.nan)]
-    v = [x for x in v if math.isfinite(x)]
-    return (min(v), max(v)) if v else (math.nan, math.nan)
+    """(mínimo, máximo) de H_irr: con la tolerancia al doble y a la mitad (a mayor tolerancia, menor H_irr).
+    nan el que no se pudo calcular."""
+    return p.get("h_irr_doble", math.nan), p.get("h_irr_mitad", math.nan)
+
+
+def _flecha(sentido: int):
+    """Símbolo de flecha vertical que sale del punto, hacia arriba (1) o hacia abajo (−1): largo fijo en la
+    figura (la mitad del tamaño del símbolo)."""
+    from matplotlib.path import Path as Trazado
+    puntos = [(-0.03, 0), (-0.03, 0.72), (-0.16, 0.72), (0, 1), (0.16, 0.72), (0.03, 0.72), (0.03, 0), (-0.03, 0)]
+    return Trazado([(x, sentido * y) for x, y in puntos], closed=True)
+
+
+def _barra_h_irr(ax, x: float, p: dict, color: str, nombre: str) -> None:
+    """Barra de error de H_irr (`rango_h_irr`): de H_irr a cada valor calculado. Del lado que no se pudo
+    calcular, una flecha de largo fijo; si no se calculó ninguno, sin barra."""
+    h, lados = p["h_irr"], rango_h_irr(p)
+    if not any(map(math.isfinite, lados)):
+        return
+    for sentido, v in zip((-1, 1), lados):
+        if math.isfinite(v):
+            ax.plot([x, x], [h, v], color=color, lw=1.2, gid=nombre, zorder=1.9)
+            ax.plot([x], [v], "_", color=color, ms=8, gid=nombre, zorder=1.9)
+        else:
+            ax.plot([x], [h], ls="none", marker=_flecha(sentido), ms=48, color=color, mew=0, gid=nombre, zorder=1.9)
+            ax.margins(y=0.14)  # lugar para la flecha
 
 
 def paneles_comparacion(claves_y: list[str], dos_por_panel: bool) -> list[list[str]]:
@@ -1959,7 +2142,7 @@ def tabla_comparacion(puntos: list[PuntoComparacion], claves_y: list[str], x_tit
     cols = [[p.serie for p in puntos], [p.muestra for p in puntos], [p.x for p in puntos]]
     for k in claves_y:
         unidades = sorted({unidad_de(k, p.unidad) for p in puntos} - {""})
-        cab.append(nombre_parametro(k) + (f" ({' / '.join(unidades)})" if unidades else ""))
+        cab.append(nombre_archivo(k) + (f" ({' / '.join(unidades)})" if unidades else ""))
         cols.append([p.params.get(k, math.nan) for p in puntos])
         if k == "h_irr" and barras_irr:
             rangos = [rango_h_irr(p.params) for p in puntos]
@@ -2000,9 +2183,7 @@ def dibujar_comparacion(fig: Figure, puntos: list[PuntoComparacion], claves_y: l
                        label=f"{serie}, {simbolo}" if len(series) > 1 or len(grupo) > 1 else None)
                 if k == "h_irr" and barras_irr:
                     for x, _, p in pts:
-                        lo, hi = rango_h_irr(p.params)
-                        if math.isfinite(lo):
-                            d.plot([x, x], [lo, hi], color=color, lw=1, gid=nombre)
+                        _barra_h_irr(d, x, p.params, color, nombre)
             unidades = sorted({unidad_de(k, p.unidad) for p in puntos} - {""})
             d.set_ylabel(simbolo + (f" ({' / '.join(unidades)})" if unidades else ""))
         manijas = sum((d.get_legend_handles_labels()[0] for d in destinos), [])
@@ -2018,11 +2199,3 @@ def dibujar_comparacion(fig: Figure, puntos: list[PuntoComparacion], claves_y: l
             arriba = ejes[0].secondary_xaxis("top", functions=(lambda x: a * x + b, lambda y: (y - b) / a))
             arriba.set_xlabel(titulo)
             ejes[0]._eje_arriba = arriba
-
-
-def texto_curvas(c: Curvas) -> str:
-    """Datos corregidos en columnas, separados por tabulación."""
-    cab = ["H_aplicado_Oe", "H_Oe", f"M_{c.unidad}"] + (["B_G"] if c.B is not None else [])
-    cols = [c.H_aplicado, c.H, c.M] + ([c.B] if c.B is not None else [])
-    filas = ["\t".join(f"{v:.8g}" for v in fila) for fila in zip(*cols)]
-    return "\t".join(cab) + "\n" + "\n".join(filas) + "\n"

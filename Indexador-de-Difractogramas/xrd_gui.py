@@ -18,6 +18,7 @@ from typing import NamedTuple
 import matplotlib
 
 matplotlib.use("TkAgg")
+matplotlib.rcParams["pdf.fonttype"] = 42  # en el .pdf, letras TrueType: el texto queda como texto
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
@@ -37,7 +38,7 @@ COLUMNAS = (("n", "N.º", 40), ("tt", "2θ (°)", 125), ("d", "d (Å)", 65), ("i
 AYUDA_K = ("Cuántas veces tiene que sobresalir un pico respecto del ruido para contarlo.\n"
            "Más bajo: encuentra picos más débiles, pero también falsos. Más alto: solo los claros.")
 AYUDA_FONDO = ("El fondo no sigue nada más angosto que este valor.\n"
-               "Más bajo: se pega más a los datos (puede comerse picos anchos). "
+               "Más bajo: se pega más a los datos (puede incluir picos anchos en el fondo). "
                "Más alto: más rígido.")
 AYUDA_TOL = ("Cuánto puede diferir la distancia d medida de la de la ficha para aceptar ese plano.\n"
              "Ejemplo: con 1 %, una línea de d = 2,50 Å acepta picos entre 2,475 y 2,525 Å.")
@@ -923,7 +924,8 @@ class App:
         self._estado(f"Exportado: {ruta}")
 
     def guardar_grafico(self, apilado: bool):
-        """Un .png con el difractograma activo o con todos; si hay zoom, guarda esa zona."""
+        """Un .png y un .pdf con el difractograma activo o con todos; si hay zoom, guarda esa zona. Si se escribe
+        otra extensión, solo ese archivo."""
         if not self._con_hoja():
             return
         tol = self._tolerancia()
@@ -936,14 +938,18 @@ class App:
         if ruta is None:
             return
         xlim, ylim = self._vista() or (None, None)
-        trazas = tuple(traza(h, tol) for h in (self.hojas if apilado else (self.hoja,)))
+        hojas = self.hojas if apilado else (self.hoja,)
+        trazas = tuple(traza(h, tol) for h in hojas)
+        pdf = ruta.with_suffix(".pdf")
+        con_pdf = ruta.suffix.lower() == ".png" and (not pdf.exists() or messagebox.askyesno(
+            "Guardar gráfico", f"Ya existe {pdf.name}. ¿Reemplazarlo?", parent=self.raiz))
         try:
             dx.guardar_figura(ruta, trazas, self.colores, self.estilo, xlim,
-                              None if apilado else ylim)
+                              None if apilado else ylim, dx.texto_figura(trazas, [h.k for h in hojas], tol), con_pdf)
         except (OSError, ValueError) as e:
             messagebox.showerror("Error al guardar", str(e))
             return
-        self._estado(f"Gráfico guardado: {ruta}" + (" (solo la zona con zoom)" if xlim else ""))
+        self._estado(f"Gráfico guardado: {ruta}" + (f" y {pdf.name}" if con_pdf else "") + (" (solo la zona con zoom)" if xlim else ""))
 
     def guardar(self):
         if not self._con_hoja():

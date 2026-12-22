@@ -5,7 +5,7 @@ El diálogo se abre en la carpeta del archivo analizado y sugiere el nombre de l
 nueva. Si ya existe una con ese nombre, se usa _1, _2, _3…
 También sabe dónde está la base de fases (.cif) de esta computadora: se anota en carpetas.ini, al
 lado de las carpetas de los programas. Ese archivo no se sube a GitHub.
-(Este archivo es igual en Medidor-de-Redes-HRTEM, Indexador-de-Difractogramas y Generador-de-Figuras-TEM-EDS.)
+(Este archivo es igual en todos los programas del repositorio.)
 """
 
 from __future__ import annotations

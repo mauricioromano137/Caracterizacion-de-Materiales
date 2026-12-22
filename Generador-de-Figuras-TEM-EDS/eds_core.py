@@ -53,7 +53,7 @@ def _leer_spc(ruta: Path) -> Espectro:
     except (struct.error, ValueError) as e:
         raise ValueError("No es un .spc de EDAX o está dañado.") from e
     if n < 10 or not 0 < ev <= 100 or cuentas.min() < 0:
-        raise ValueError("No es un .spc de EDAX o es de una versión que no conozco.")
+        raise ValueError("No es un .spc de EDAX o es de una versión desconocida.")
     elementos = tuple(dict.fromkeys(SIMBOLOS[i - 1] for i in z if 4 <= i <= len(SIMBOLOS)))
     return Espectro(np.arange(1.0, n + 1), cuentas, float(ev), elementos, ruta)
 
@@ -75,7 +75,7 @@ def _leer_texto(ruta: Path) -> Espectro:
     filas = [v[:2] for v in map(_numeros, ruta.read_text("latin-1").splitlines())
              if v and len(v) >= 2]
     if len(filas) < 10:
-        raise ValueError("No encontré dos columnas de números (canal o energía, y cuentas).")
+        raise ValueError("No se encontraron dos columnas de números (canal o energía, y cuentas).")
     x, cuentas = np.array(filas).T
     paso = np.diff(x)
     if (paso <= 0).any():
@@ -105,7 +105,7 @@ def leer_cuantificacion(ruta: str | Path) -> Cuantificacion:
     inicio = next((i for i, t in enumerate(lineas)
                    if re.match(r"\s*Elem\w*\s+W\w*\s*%\s+At\w*\s*%", t, re.I)), None)
     if inicio is None:
-        raise ValueError("No encontré la tabla de elementos con % en peso y % atómico.")
+        raise ValueError("No se encontró la tabla de elementos con % en peso y % atómico.")
     filas = []
     for t in lineas[inicio + 1:]:
         m = re.match(r"\s*([A-Z][a-z]?)\s*[KLM]\s+([\d.,]+)\s+([\d.,]+)(\s|$)", t)
@@ -490,7 +490,7 @@ def dibujar(fig, img: im.Imagen | None, esp: Espectro | None, cuant: Cuantificac
         base += h + 8 * pt_y
     y0 = base + 3.6 * est.fuente * pt_y
     if techo - y0 < 0.15 or w < 0.15:
-        raise ValueError("No entra todo: agrandá la figura o achicá las letras.")
+        raise ValueError("El contenido no entra en la figura: aumentar su tamaño o reducir el de las letras.")
     return dibujar_espectro(fig, (x0, y0, w, techo - y0), esp, c, est)
 
 

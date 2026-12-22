@@ -69,12 +69,14 @@ ruta en `UV_PROJECT_ENVIRONMENT`: `uv run xrd_gui.py archivo.raw`.
    - Debajo del difractograma va un panel por fase, con su nombre, fórmula y ficha. Su alto se cambia
      **arrastrando el borde** entre el difractograma y las fases, o en «Alto de cada fase».
 7. **Guardar**. Siempre se sugiere un nombre libre (`_1`, `_2`, `_3`…).
-   - **Guardar individual…** (recuadro Gráfico): lo que se ve (si hay zoom, solo esa zona). PNG; para PDF o SVG, escribir esa extensión en el nombre.
+   - **Guardar individual…** (recuadro Gráfico): lo que se ve (si hay zoom, solo esa zona). Guarda un `.png` y,
+     con el mismo nombre, un `.pdf` vectorial para LaTeX. Para SVG, escribir esa extensión en el nombre. El `.png`
+     lleva adentro sus metadatos: la medición, los parámetros del análisis, las fases y los picos.
    - **Guardar apilado…**: todos los abiertos, uno abajo del otro, cada uno con sus picos y las
      líneas de **sus** fases justo debajo. Usa el zoom en 2θ.
    - **Exportar .xy…**: el difractograma en dos columnas.
    - **Exportar (carpeta)…** (recuadro Resultados): crea `<archivo>_XRD` (el nombre se puede cambiar) con
-     `_indexado.png` (completo, sin zoom), `_picos.csv`, `_metadata.csv` (medición y
+     `_indexado.png` y `_indexado.pdf` (completos, sin zoom), `_picos.csv`, `_metadata.csv` (medición y
      parámetros del análisis), `_metodologia.txt` (cómo se hizo), el `.xy` y el archivo de análisis.
 8. **Archivo de análisis (`.anaxrd`)**: guarda todo lo abierto (difractogramas, picos, fases,
    ajustes, aspecto y zoom) para seguir otro día.
@@ -104,9 +106,9 @@ y de cada función está en [METODOS.md](METODOS.md).
 - `cod.py`: la consulta a COD y la preselección de fichas.
 - `metodologia.py`: los textos y gráficos de «¿Cómo se hizo?». Si cambia un criterio del cálculo, hay que
   actualizarlos, y también `METODOS.md`.
-- `pantalla_como.py`: la pantalla que los muestra (igual en los tres programas).
+- `pantalla_como.py`: la pantalla que los muestra (igual en los programas de análisis).
 - `cristal.py`: lectura del `.cif` y reflexiones. Es una copia de esa parte de
   `fft_indexado.py` (analizador de TEM): una corrección en uno hay que repetirla en el otro.
-- `guardado.py`: diálogo de guardado y archivo de análisis: un `.zip` con `analisis.json` (también es igual en los tres programas).
+- `guardado.py`: diálogo de guardado y archivo de análisis: un `.zip` con `analisis.json` (también es igual en todos los programas).
 - Librerías: numpy, scipy, matplotlib, tkinter.
 - `PLAN.md`: el plan acordado y la comparación de métodos de búsqueda de picos.
